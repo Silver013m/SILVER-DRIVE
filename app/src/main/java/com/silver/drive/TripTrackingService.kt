@@ -68,6 +68,10 @@ class TripTrackingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (!prefs.getBoolean("trip_active", false)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             stopSelf()
