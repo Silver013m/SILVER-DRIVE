@@ -74,6 +74,8 @@ class TripTrackingService : Service() {
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("trip_active", false).apply()
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -88,8 +90,10 @@ class TripTrackingService : Service() {
             .setMinUpdateIntervalMillis(1000L)
             .build()
         try {
+            fused.removeLocationUpdates(callback)
             fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
         } catch (_: SecurityException) {
+            prefs.edit().putBoolean("trip_active", false).apply()
             stopTracking()
             stopSelf()
         }
