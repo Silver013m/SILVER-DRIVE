@@ -1,24 +1,29 @@
 package com.silver.drive
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -37,15 +42,25 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SilverDriveApp() {
-    var speed by remember { mutableIntStateOf(0) }
-    var tripStarted by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("silver_drive", Context.MODE_PRIVATE) }
+    var distanceText by remember { mutableStateOf(prefs.getString("route_distance", "") ?: "") }
+    var speedText by remember { mutableStateOf(prefs.getString("route_speed", "") ?: "") }
+
+    val distance = distanceText.toDoubleOrNull()?.takeIf { it > 0.0 }
+    val averageSpeed = speedText.toDoubleOrNull()?.takeIf { it > 0.0 }
+    val etaMinutes = if (distance != null && averageSpeed != null) {
+        ((distance / averageSpeed) * 60.0).toInt().coerceAtLeast(1)
+    } else null
+
     MaterialTheme(colorScheme = darkColorScheme(
         background = Night, surface = Panel, primary = Gold,
         onBackground = Silver, onSurface = Silver
     )) {
         Surface(Modifier.fillMaxSize(), color = Night) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -61,61 +76,120 @@ fun SilverDriveApp() {
                     Text("OFFLINE MODE", color = Gold, fontSize = 10.sp, letterSpacing = 1.sp)
                 }
                 Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    SpeedGauge(speed = speed)
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    SpeedGauge()
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("TRIP DISTANCE", "0.0", "km", Modifier.weight(1f))
-                    MetricCard("TRIP TIME", "00:00", "hrs", Modifier.weight(1f))
-                    MetricCard("AVG. SPEED", "0", "km/h", Modifier.weight(1f))
+                    MetricCard("TRIP DISTANCE", "—", "km", Modifier.weight(1f))
+                    MetricCard("TRIP TIME", "—", "hrs", Modifier.weight(1f))
+                    MetricCard("AVG. SPEED", "—", "km/h", Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
+                RouteEtaCard(
+                    distanceText = distanceText,
+                    speedText = speedText,
+                    etaMinutes = etaMinutes,
+                    onDistanceChange = {
+                        distanceText = it
+                        prefs.edit().putString("route_distance", it).apply()
+                    },
+                    onSpeedChange = {
+                        speedText = it
+                        prefs.edit().putString("route_speed", it).apply()
+                    }
+                )
+                Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile("Compass", Icons.Default.Explore, Modifier.weight(1f))
                     QuickTile("Fuel Cost", Icons.Default.LocalGasStation, Modifier.weight(1f))
                     QuickTile("Trip Log", Icons.Default.Route, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = { tripStarted = !tripStarted },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = if (tripStarted) Color(0xFF6D3434) else Gold),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(if (tripStarted) Icons.Default.Stop else Icons.Default.PlayArrow, null,
-                        tint = Color.Black)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (tripStarted) "END TRIP" else "START TRIP",
-                        color = Color.Black, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                }
+                Text("GPS TRACKING NOT CONNECTED", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("PREMIUM AUTOMOTIVE • v0.1.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                Text("PREMIUM AUTOMOTIVE • v0.2.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
         }
     }
 }
 
 @Composable
-private fun SpeedGauge(speed: Int) {
-    Box(Modifier.fillMaxWidth().aspectRatio(1.18f), contentAlignment = Alignment.Center) {
+private fun SpeedGauge() {
+    Box(Modifier.fillMaxWidth().aspectRatio(1.7f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = 15.dp.toPx()
+            val stroke = 13.dp.toPx()
             val diameter = size.minDimension * .82f
-            val topLeft = Offset((size.width-diameter)/2, (size.height-diameter)/2)
-            drawArc(Color(0xFF303840), 135f, 270f, false, topLeft, androidx.compose.ui.geometry.Size(diameter, diameter),
+            val topLeft = androidx.compose.ui.geometry.Offset((size.width-diameter)/2, (size.height-diameter)/2)
+            drawArc(Color(0xFF303840), 135f, 270f, false, topLeft,
+                androidx.compose.ui.geometry.Size(diameter, diameter),
                 style = Stroke(stroke, cap = StrokeCap.Round))
             drawArc(Brush.sweepGradient(listOf(Gold, Silver, Gold)), 135f, 0f, false, topLeft,
-                androidx.compose.ui.geometry.Size(diameter, diameter), style = Stroke(stroke, cap = StrokeCap.Round))
+                androidx.compose.ui.geometry.Size(diameter, diameter),
+                style = Stroke(stroke, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("CURRENT SPEED", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(speed.toString(), color = Silver, fontSize = 76.sp, fontWeight = FontWeight.Light)
-                Text(" km/h", color = Gold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 14.dp))
-            }
-            Text("READY TO DRIVE", color = Gold, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("LIVE VEHICLE SPEED", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("— —", color = Silver, fontSize = 48.sp, fontWeight = FontWeight.Light)
+            Text("km/h", color = Gold, fontSize = 12.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("WAITING FOR GPS", color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
         }
     }
+}
+
+@Composable
+private fun RouteEtaCard(
+    distanceText: String,
+    speedText: String,
+    etaMinutes: Int?,
+    onDistanceChange: (String) -> Unit,
+    onSpeedChange: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Route, null, tint = Gold, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("ROUTE TIME ESTIMATOR", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = distanceText, onValueChange = onDistanceChange,
+                    modifier = Modifier.weight(1f), label = { Text("Distance (km)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                OutlinedTextField(
+                    value = speedText, onValueChange = onSpeedChange,
+                    modifier = Modifier.weight(1f), label = { Text("Avg. speed") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("ESTIMATED DRIVING TIME", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text(etaMinutes?.let { formatDuration(it) } ?: "Enter valid values",
+                        color = if (etaMinutes != null) Gold else Muted,
+                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Icon(Icons.Default.Schedule, null, tint = Gold, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("Estimate only; excludes traffic, stops and road conditions.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+private fun formatDuration(totalMinutes: Int): String {
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+    return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
 }
 
 @Composable
