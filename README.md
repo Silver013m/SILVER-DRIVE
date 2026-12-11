@@ -2,16 +2,18 @@
 
 Premium automotive driving companion, offline-first.
 
-## Current prototype
+## Stage 2
 - Kotlin + Jetpack Compose
-- Black / silver / gold visual identity
-- Responsive Compose layout
-- Initial cockpit dashboard and trip action placeholder
+- Premium black / silver / gold cockpit interface
+- Route duration estimator from user-entered distance and average speed
+- Route estimator inputs are saved locally with SharedPreferences
+- Live speed is explicitly shown as unavailable until GPS tracking is implemented
+- Scrollable layout for smaller screens
 
 ## Build
 Open this folder in Android Studio (Koala or newer), allow Gradle sync, then run the `app` configuration.
 
 Package: `com.silver.drive`
 
-## Important
-This is the initial UI scaffold, not a finished driving instrument. Live speed, GPS trip tracking, compass, fuel calculations, persistence, permissions, and safety handling are not implemented yet. Do not use the displayed speed value for driving decisions.
+## Current limitations
+GPS trip tracking, background trip service, compass, fuel calculations, trip history, and automated tests are not implemented yet. The ETA is a simple distance ÷ average-speed estimate and excludes traffic, breaks, and road conditions. Do not use it as navigation guidance.
