@@ -1,6 +1,7 @@
 package com.silver.drive
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
@@ -71,14 +72,20 @@ fun SilverDriveApp() {
     var tripDistanceMeters by remember { mutableStateOf(prefs.getFloat("trip_distance_m", 0f)) }
     var tripStartWallTime by remember { mutableStateOf(prefs.getLong("trip_start_wall", 0L)) }
     var tripElapsedSeconds by remember { mutableStateOf(0L) }
-    var previousFix by remember { mutableStateOf<Location?>(null) }
     var lastTripSummary by remember { mutableStateOf(prefs.getString("last_trip_summary", "No completed trips yet") ?: "No completed trips yet") }
     var tripNotice by remember { mutableStateOf("") }
 
     LaunchedEffect(tripActive, tripStartWallTime) {
         while (tripActive && tripStartWallTime > 0L) {
             tripElapsedSeconds = ((System.currentTimeMillis() - tripStartWallTime) / 1000L).coerceAtLeast(0L)
+            tripDistanceMeters = prefs.getFloat("trip_distance_m", tripDistanceMeters)
             delay(1000L)
+        }
+    }
+    LaunchedEffect(tripActive, locationPermission) {
+        if (tripActive && locationPermission) {
+            val serviceIntent = Intent(context, TripTrackingService::class.java).setAction(TripTrackingService.ACTION_START)
+            try { context.startForegroundService(serviceIntent) } catch (_: Exception) { tripNotice = "Could not restart background trip tracking." }
         }
     }
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
@@ -101,19 +108,6 @@ fun SilverDriveApp() {
                 } else if (fresh && accurate) {
                     liveSpeed = if (fix.hasSpeed()) (fix.speed * 3.6f).coerceAtLeast(0f) else null
                     gpsStatus = "GPS LIVE"
-                    if (tripActive) {
-                        val previous = previousFix
-                        if (previous != null && previous.accuracy <= 35f && fix.accuracy <= 35f) {
-                            val segment = previous.distanceTo(fix)
-                            val seconds = ((fix.time - previous.time).coerceAtLeast(1L)) / 1000f
-                            val impliedSpeed = if (seconds > 0f) segment / seconds else Float.MAX_VALUE
-                            if (segment in 2f..1000f && impliedSpeed <= 55f) {
-                                tripDistanceMeters += segment
-                                prefs.edit().putFloat("trip_distance_m", tripDistanceMeters).apply()
-                            }
-                        }
-                    }
-                    previousFix = fix
                 } else {
                     liveSpeed = null
                     gpsStatus = "WAITING FOR ACCURATE GPS"
@@ -194,12 +188,20 @@ fun SilverDriveApp() {
                             tripDistanceMeters = 0f
                             tripElapsedSeconds = 0L
                             tripStartWallTime = System.currentTimeMillis()
-                            previousFix = null
                             tripActive = true
-                            tripNotice = "Trip recording started. Keep SILVER DRIVE open."
+                            tripNotice = "Background trip recording started."
                             prefs.edit().putBoolean("trip_active", true)
                                 .putFloat("trip_distance_m", 0f)
                                 .putLong("trip_start_wall", tripStartWallTime).apply()
+                            try {
+                                context.startForegroundService(
+                                    Intent(context, TripTrackingService::class.java).setAction(TripTrackingService.ACTION_START)
+                                )
+                            } catch (_: Exception) {
+                                tripActive = false
+                                prefs.edit().putBoolean("trip_active", false).apply()
+                                tripNotice = "Unable to start background tracking. Check location permission."
+                            }
                         }
                     },
                     onStop = {
@@ -209,6 +211,7 @@ fun SilverDriveApp() {
                         lastTripSummary = summary
                         prefs.edit().putString("last_trip_summary", summary)
                             .putBoolean("trip_active", false).remove("trip_start_wall").apply()
+                        context.startService(Intent(context, TripTrackingService::class.java).setAction(TripTrackingService.ACTION_STOP))
                         tripActive = false
                         tripNotice = "Trip saved on this device."
                     }
@@ -238,7 +241,7 @@ fun SilverDriveApp() {
                 Spacer(Modifier.height(16.dp))
                 Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("PREMIUM AUTOMOTIVE • v0.4.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                Text("PREMIUM AUTOMOTIVE • v0.5.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
         }
     }
