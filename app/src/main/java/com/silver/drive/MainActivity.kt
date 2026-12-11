@@ -80,9 +80,12 @@ fun SilverDriveApp() {
                 val fix = result.lastLocation ?: return
                 val fresh = System.currentTimeMillis() - fix.time <= 10_000
                 val accurate = !fix.hasAccuracy() || fix.accuracy <= 50f
-                if (fresh && accurate && fix.hasSpeed()) {
+                if (fix.isFromMockProvider) {
+                    liveSpeed = null
+                    gpsStatus = "MOCK LOCATION DETECTED"
+                } else if (fresh && accurate && fix.hasSpeed()) {
                     liveSpeed = (fix.speed * 3.6f).coerceAtLeast(0f)
-                    gpsStatus = if (fix.isFromMockProvider) "MOCK LOCATION DETECTED" else "GPS LIVE"
+                    gpsStatus = "GPS LIVE"
                 } else {
                     liveSpeed = null
                     gpsStatus = "WAITING FOR ACCURATE GPS"
@@ -196,8 +199,11 @@ private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit
             Text("km/h", color = Gold, fontSize = 12.sp)
             Spacer(Modifier.height(5.dp))
             Text(status, color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
-            if (speedKmh == null && !status.startsWith("CONNECTING")) {
-                TextButton(onClick = onEnableGps) { Text("ENABLE GPS", color = Gold, fontSize = 10.sp) }
+            if (speedKmh == null) {
+                TextButton(onClick = onEnableGps) {
+                    Text(if (status == "LOCATION PERMISSION REQUIRED" || status == "LOCATION PERMISSION DENIED") "ENABLE GPS" else "RETRY GPS",
+                        color = Gold, fontSize = 10.sp)
+                }
             }
         }
     }
