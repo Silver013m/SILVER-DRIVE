@@ -3,21 +3,20 @@
 Premium automotive driving companion, offline-first.
 
 ## Implemented
-- Kotlin + Jetpack Compose
-- Premium black / silver / gold cockpit interface
-- Route duration estimator from user-entered distance and average speed; inputs saved locally
-- Foreground GPS permission flow and live speed display from recent, reasonably accurate location fixes
-- Mock-location fixes are not used for speed display
-- Foreground trip recorder: start/end controls, filtered GPS segment distance, elapsed time, average speed, and last-trip summary
-- Trip inputs and current recording state are stored locally with SharedPreferences
+- Kotlin + Jetpack Compose dashboard
+- Route duration estimator with locally saved inputs
+- Foreground GPS permission flow and live speed display
+- Start/end trip controls with GPS-derived distance, elapsed time, average speed, and a locally saved last-trip summary
+- Location foreground service with an ongoing notification, allowing trip recording while the activity is not visible
+- GPS filtering for stale, inaccurate, mock, and implausible location segments
 
-## Important limitations
-- Trip recording currently operates while the app is open. It is not a background/foreground service and may stop receiving location updates when the app is backgrounded or the process is killed.
-- Distance is an estimate based on GPS points and may be inaccurate in tunnels, urban canyons, poor reception, or low-accuracy conditions.
-- The app is not a navigation system. Do not interact with it while driving; set up and start a trip while safely parked.
-- Compass, fuel cost tracking, multi-entry trip history, and automated tests are not implemented yet.
+## Limitations
+- Background tracking depends on Android location permission, device location settings, and vendor battery-management policies. Force-stopping the app or restricting background activity can stop tracking.
+- Location-derived distance is an estimate and can be inaccurate in tunnels, dense urban areas, or poor reception.
+- The current service keeps only the last trip summary; multi-trip history, compass, fuel cost tracking, and automated unit tests remain future work.
+- This app is not a navigation system. Configure it while safely parked; never interact with it while driving.
 
 ## Build
-Open this folder in Android Studio (Koala or newer), allow Gradle sync, then run the app configuration.
+Open in Android Studio, sync Gradle, then run the app configuration.
 
 Package: com.silver.drive
