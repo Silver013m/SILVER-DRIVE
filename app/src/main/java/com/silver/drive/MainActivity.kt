@@ -193,15 +193,6 @@ fun SilverDriveApp() {
                             prefs.edit().putBoolean("trip_active", true)
                                 .putFloat("trip_distance_m", 0f)
                                 .putLong("trip_start_wall", tripStartWallTime).apply()
-                            try {
-                                context.startForegroundService(
-                                    Intent(context, TripTrackingService::class.java).setAction(TripTrackingService.ACTION_START)
-                                )
-                            } catch (_: Exception) {
-                                tripActive = false
-                                prefs.edit().putBoolean("trip_active", false).apply()
-                                tripNotice = "Unable to start background tracking. Check location permission."
-                            }
                         }
                     },
                     onStop = {
