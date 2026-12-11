@@ -2,8 +2,14 @@ package com.silver.drive
 
 import android.content.Context
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,6 +21,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -46,6 +58,51 @@ fun SilverDriveApp() {
     val prefs = remember { context.getSharedPreferences("silver_drive", Context.MODE_PRIVATE) }
     var distanceText by remember { mutableStateOf(prefs.getString("route_distance", "") ?: "") }
     var speedText by remember { mutableStateOf(prefs.getString("route_speed", "") ?: "") }
+    var locationPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var liveSpeed by remember { mutableStateOf<Float?>(null) }
+    var gpsStatus by remember { mutableStateOf(if (locationPermission) "CONNECTING TO GPS" else "LOCATION PERMISSION REQUIRED") }
+    val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        locationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        gpsStatus = if (locationPermission) "CONNECTING TO GPS" else "LOCATION PERMISSION DENIED"
+    }
+    val locationCallback = remember {
+        object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val fix = result.lastLocation ?: return
+                val fresh = System.currentTimeMillis() - fix.time <= 10_000
+                val accurate = !fix.hasAccuracy() || fix.accuracy <= 50f
+                if (fresh && accurate && fix.hasSpeed()) {
+                    liveSpeed = (fix.speed * 3.6f).coerceAtLeast(0f)
+                    gpsStatus = if (fix.isFromMockProvider) "MOCK LOCATION DETECTED" else "GPS LIVE"
+                } else {
+                    liveSpeed = null
+                    gpsStatus = "WAITING FOR ACCURATE GPS"
+                }
+            }
+        }
+    }
+    DisposableEffect(locationPermission) {
+        if (locationPermission) {
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
+                .setMinUpdateIntervalMillis(1000L)
+                .build()
+            try {
+                fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+            } catch (_: SecurityException) {
+                gpsStatus = "LOCATION PERMISSION REQUIRED"
+            }
+        }
+        onDispose { fusedClient.removeLocationUpdates(locationCallback) }
+    }
 
     val distance = distanceText.toDoubleOrNull()?.takeIf { it > 0.0 }
     val averageSpeed = speedText.toDoubleOrNull()?.takeIf { it > 0.0 }
@@ -77,7 +134,13 @@ fun SilverDriveApp() {
                 }
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                    SpeedGauge()
+                    SpeedGauge(speedKmh = liveSpeed, status = gpsStatus,
+                        onEnableGps = {
+                            permissionLauncher.launch(arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            ))
+                        })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricCard("TRIP DISTANCE", "—", "km", Modifier.weight(1f))
@@ -105,7 +168,7 @@ fun SilverDriveApp() {
                     QuickTile("Trip Log", Icons.Default.Route, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(16.dp))
-                Text("GPS TRACKING NOT CONNECTED", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("PREMIUM AUTOMOTIVE • v0.2.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
@@ -114,7 +177,7 @@ fun SilverDriveApp() {
 }
 
 @Composable
-private fun SpeedGauge() {
+private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit) {
     Box(Modifier.fillMaxWidth().aspectRatio(1.7f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 13.dp.toPx()
@@ -129,10 +192,13 @@ private fun SpeedGauge() {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("LIVE VEHICLE SPEED", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
-            Text("— —", color = Silver, fontSize = 48.sp, fontWeight = FontWeight.Light)
+            Text(speedKmh?.let { it.toInt().toString() } ?: "— —", color = Silver, fontSize = 48.sp, fontWeight = FontWeight.Light)
             Text("km/h", color = Gold, fontSize = 12.sp)
             Spacer(Modifier.height(5.dp))
-            Text("WAITING FOR GPS", color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
+            Text(status, color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
+            if (speedKmh == null && !status.startsWith("CONNECTING")) {
+                TextButton(onClick = onEnableGps) { Text("ENABLE GPS", color = Gold, fontSize = 10.sp) }
+            }
         }
     }
 }
