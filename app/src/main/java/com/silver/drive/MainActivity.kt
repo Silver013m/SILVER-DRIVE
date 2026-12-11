@@ -6,6 +6,12 @@ import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import org.json.JSONArray
+import org.json.JSONObject
 import android.os.Looper
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
@@ -74,6 +80,27 @@ fun SilverDriveApp() {
     var tripElapsedSeconds by remember { mutableStateOf(0L) }
     var lastTripSummary by remember { mutableStateOf(prefs.getString("last_trip_summary", "No completed trips yet") ?: "No completed trips yet") }
     var tripNotice by remember { mutableStateOf("") }
+    var fuelPriceText by remember { mutableStateOf(prefs.getString("fuel_price_litre", "") ?: "") }
+    var fuelConsumptionText by remember { mutableStateOf(prefs.getString("fuel_consumption", "7.5") ?: "7.5") }
+    var savedTrips by remember { mutableStateOf(prefs.getString("trip_history_json", "[]") ?: "[]") }
+    var headingDegrees by remember { mutableStateOf<Float?>(null) }
+
+    DisposableEffect(context) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val listener = object : SensorEventListener {
+            private val rotation = FloatArray(9)
+            private val orientation = FloatArray(3)
+            override fun onSensorChanged(event: SensorEvent) {
+                SensorManager.getRotationMatrixFromVector(rotation, event.values)
+                SensorManager.getOrientation(rotation, orientation)
+                headingDegrees = ((Math.toDegrees(orientation[0].toDouble()).toFloat() + 360f) % 360f)
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        if (rotationSensor != null) sensorManager.registerListener(listener, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+        onDispose { sensorManager.unregisterListener(listener) }
+    }
 
     LaunchedEffect(tripActive, tripStartWallTime) {
         while (tripActive && tripStartWallTime > 0L) {
@@ -201,7 +228,15 @@ fun SilverDriveApp() {
                             java.util.Locale.US, tripKm, formatClock(tripElapsedSeconds), tripAverage.toInt()
                         )
                         lastTripSummary = summary
-                        prefs.edit().putString("last_trip_summary", summary)
+                        val history = try { JSONArray(savedTrips) } catch (_: Exception) { JSONArray() }
+                        val entry = JSONObject().put("endedAt", System.currentTimeMillis())
+                            .put("distanceKm", tripKm.toDouble())
+                            .put("durationSeconds", tripElapsedSeconds)
+                            .put("averageKmh", tripAverage.toDouble())
+                        history.put(entry)
+                        savedTrips = history.toString()
+                        prefs.edit().putString("trip_history_json", savedTrips)
+                            .putString("last_trip_summary", summary)
                             .putBoolean("trip_active", false).remove("trip_start_wall").apply()
                         context.startService(Intent(context, TripTrackingService::class.java).setAction(TripTrackingService.ACTION_STOP))
                         tripActive = false
@@ -225,11 +260,17 @@ fun SilverDriveApp() {
                     }
                 )
                 Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickTile("Compass", Icons.Default.Explore, Modifier.weight(1f))
-                    QuickTile("Fuel Cost", Icons.Default.LocalGasStation, Modifier.weight(1f))
-                    QuickTile("Trip Log", Icons.Default.Route, Modifier.weight(1f))
-                }
+                CompassCard(headingDegrees = headingDegrees)
+                Spacer(Modifier.height(12.dp))
+                FuelCostCard(
+                    priceText = fuelPriceText,
+                    consumptionText = fuelConsumptionText,
+                    onPriceChange = { fuelPriceText = it; prefs.edit().putString("fuel_price_litre", it).apply() },
+                    onConsumptionChange = { fuelConsumptionText = it; prefs.edit().putString("fuel_consumption", it).apply() },
+                    distanceKm = tripKm.toDouble()
+                )
+                Spacer(Modifier.height(12.dp))
+                TripHistoryCard(historyJson = savedTrips)
                 Spacer(Modifier.height(16.dp))
                 Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
@@ -394,5 +435,84 @@ private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.I
         Icon(icon, null, tint = Gold, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(7.dp))
         Text(label, color = Silver, fontSize = 10.sp)
+    }
+}
+
+
+@Composable
+private fun CompassCard(headingDegrees: Float?) {
+    val heading = headingDegrees?.let { ((it + 22.5f) / 45f).toInt() % 8 }
+    val directions = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Explore, null, tint = Gold, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("LIVE COMPASS", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                Text(if (headingDegrees == null) "SENSOR UNAVAILABLE" else directions[heading!!],
+                    color = Silver, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text(headingDegrees?.let { "${it.toInt()}°" } ?: "—°", color = Gold, fontSize = 20.sp)
+        }
+    }
+}
+
+@Composable
+private fun FuelCostCard(
+    priceText: String, consumptionText: String,
+    onPriceChange: (String) -> Unit, onConsumptionChange: (String) -> Unit,
+    distanceKm: Double
+) {
+    val price = priceText.toDoubleOrNull()?.takeIf { it >= 0.0 }
+    val consumption = consumptionText.toDoubleOrNull()?.takeIf { it > 0.0 }
+    val litres = if (consumption != null) distanceKm * consumption / 100.0 else null
+    val cost = if (price != null && litres != null) price * litres else null
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("FUEL COST ESTIMATE", color = Gold, fontSize = 10.sp, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = priceText, onValueChange = onPriceChange,
+                    modifier = Modifier.weight(1f), label = { Text("Price / litre") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(value = consumptionText, onValueChange = onConsumptionChange,
+                    modifier = Modifier.weight(1f), label = { Text("L / 100 km") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(cost?.let { "Estimated fuel: %.2f L  •  Cost: %.2f".format(java.util.Locale.US, litres, it) }
+                ?: "Enter a valid fuel price and consumption.", color = Silver, fontSize = 12.sp)
+            Text("Based on the current trip distance; estimate only.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun TripHistoryCard(historyJson: String) {
+    val entries = remember(historyJson) {
+        try {
+            val array = JSONArray(historyJson)
+            (0 until array.length()).map { array.getJSONObject(it) }.reversed().take(5)
+        } catch (_: Exception) { emptyList<JSONObject>() }
+    }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("RECENT TRIPS", color = Gold, fontSize = 10.sp, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(8.dp))
+            if (entries.isEmpty()) {
+                Text("No saved trips yet.", color = Muted, fontSize = 11.sp)
+            } else entries.forEachIndexed { index, item ->
+                val km = item.optDouble("distanceKm", 0.0)
+                val seconds = item.optLong("durationSeconds", 0L)
+                val avg = item.optDouble("averageKmh", 0.0)
+                Text("#${index + 1}  %.2f km  •  %s  •  %.0f km/h".format(
+                    java.util.Locale.US, km, formatClock(seconds), avg),
+                    color = Silver, fontSize = 11.sp)
+                if (index != entries.lastIndex) Spacer(Modifier.height(6.dp))
+            }
+        }
     }
 }
