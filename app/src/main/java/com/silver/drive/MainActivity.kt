@@ -6,6 +6,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Looper
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +68,20 @@ fun SilverDriveApp() {
     }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
     var gpsStatus by remember { mutableStateOf(if (locationPermission) "CONNECTING TO GPS" else "LOCATION PERMISSION REQUIRED") }
+    var tripActive by remember { mutableStateOf(prefs.getBoolean("trip_active", false)) }
+    var tripDistanceMeters by remember { mutableStateOf(prefs.getFloat("trip_distance_m", 0f)) }
+    var tripStartWallTime by remember { mutableStateOf(prefs.getLong("trip_start_wall", 0L)) }
+    var tripElapsedSeconds by remember { mutableStateOf(0L) }
+    var previousFix by remember { mutableStateOf<Location?>(null) }
+    var lastTripSummary by remember { mutableStateOf(prefs.getString("last_trip_summary", "No completed trips yet") ?: "No completed trips yet") }
+    var tripNotice by remember { mutableStateOf("") }
+
+    LaunchedEffect(tripActive, tripStartWallTime) {
+        while (tripActive && tripStartWallTime > 0L) {
+            tripElapsedSeconds = ((System.currentTimeMillis() - tripStartWallTime) / 1000L).coerceAtLeast(0L)
+            delay(1000L)
+        }
+    }
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -83,9 +99,22 @@ fun SilverDriveApp() {
                 if (fix.isFromMockProvider) {
                     liveSpeed = null
                     gpsStatus = "MOCK LOCATION DETECTED"
-                } else if (fresh && accurate && fix.hasSpeed()) {
-                    liveSpeed = (fix.speed * 3.6f).coerceAtLeast(0f)
+                } else if (fresh && accurate) {
+                    liveSpeed = if (fix.hasSpeed()) (fix.speed * 3.6f).coerceAtLeast(0f) else null
                     gpsStatus = "GPS LIVE"
+                    if (tripActive) {
+                        val previous = previousFix
+                        if (previous != null && previous.accuracy <= 35f && fix.accuracy <= 35f) {
+                            val segment = previous.distanceTo(fix)
+                            val seconds = ((fix.time - previous.time).coerceAtLeast(1L)) / 1000f
+                            val impliedSpeed = if (seconds > 0f) segment / seconds else Float.MAX_VALUE
+                            if (segment in 2f..1000f && impliedSpeed <= 55f) {
+                                tripDistanceMeters += segment
+                                prefs.edit().putFloat("trip_distance_m", tripDistanceMeters).apply()
+                            }
+                        }
+                    }
+                    previousFix = fix
                 } else {
                     liveSpeed = null
                     gpsStatus = "WAITING FOR ACCURATE GPS"
@@ -145,11 +174,48 @@ fun SilverDriveApp() {
                             ))
                         })
                 }
+                val tripKm = tripDistanceMeters / 1000f
+                val tripHours = tripElapsedSeconds / 3600f
+                val tripAverage = if (tripHours > 0f) tripKm / tripHours else 0f
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("TRIP DISTANCE", "—", "km", Modifier.weight(1f))
-                    MetricCard("TRIP TIME", "—", "hrs", Modifier.weight(1f))
-                    MetricCard("AVG. SPEED", "—", "km/h", Modifier.weight(1f))
+                    MetricCard("TRIP DISTANCE", String.format(java.util.Locale.US, "%.2f", tripKm), "km", Modifier.weight(1f))
+                    MetricCard("TRIP TIME", formatClock(tripElapsedSeconds), "", Modifier.weight(1f))
+                    MetricCard("AVG. SPEED", if (tripAverage > 0f) tripAverage.toInt().toString() else "0", "km/h", Modifier.weight(1f))
                 }
+                Spacer(Modifier.height(12.dp))
+                TripControlCard(
+                    active = tripActive,
+                    gpsReady = locationPermission && gpsStatus == "GPS LIVE",
+                    notice = tripNotice,
+                    onStart = {
+                        if (!locationPermission) {
+                            tripNotice = "Grant location permission before starting a trip."
+                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        } else {
+                            tripDistanceMeters = 0f
+                            tripElapsedSeconds = 0L
+                            tripStartWallTime = System.currentTimeMillis()
+                            previousFix = null
+                            tripActive = true
+                            tripNotice = "Trip recording started. Keep SILVER DRIVE open."
+                            prefs.edit().putBoolean("trip_active", true)
+                                .putFloat("trip_distance_m", 0f)
+                                .putLong("trip_start_wall", tripStartWallTime).apply()
+                        }
+                    },
+                    onStop = {
+                        val summary = "Distance %.2f km • Time %s • Avg %d km/h".format(
+                            java.util.Locale.US, tripKm, formatClock(tripElapsedSeconds), tripAverage.toInt()
+                        )
+                        lastTripSummary = summary
+                        prefs.edit().putString("last_trip_summary", summary)
+                            .putBoolean("trip_active", false).remove("trip_start_wall").apply()
+                        tripActive = false
+                        tripNotice = "Trip saved on this device."
+                    }
+                )
+                Text("LAST TRIP", color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Text(lastTripSummary, color = Muted, fontSize = 10.sp)
                 Spacer(Modifier.height(14.dp))
                 RouteEtaCard(
                     distanceText = distanceText,
@@ -173,7 +239,7 @@ fun SilverDriveApp() {
                 Spacer(Modifier.height(16.dp))
                 Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("PREMIUM AUTOMOTIVE • v0.2.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                Text("PREMIUM AUTOMOTIVE • v0.4.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
         }
     }
@@ -254,6 +320,56 @@ private fun RouteEtaCard(
             }
             Spacer(Modifier.height(7.dp))
             Text("Estimate only; excludes traffic, stops and road conditions.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+private fun formatClock(totalSeconds: Long): String {
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
+    else "%02d:%02d".format(minutes, seconds)
+}
+
+@Composable
+private fun TripControlCard(
+    active: Boolean,
+    gpsReady: Boolean,
+    notice: String,
+    onStart: () -> Unit,
+    onStop: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Route, null, tint = Gold)
+                Spacer(Modifier.width(8.dp))
+                Text("TRIP RECORDER", color = Silver, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Spacer(Modifier.weight(1f))
+                Text(if (active) "RECORDING" else "READY", color = if (active) Gold else Muted, fontSize = 9.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = if (active) onStop else onStart,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = if (active) Color(0xFF713B35) else Gold)
+            ) {
+                Icon(if (active) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (active) "END AND SAVE TRIP" else "START TRIP", color = if (active) Silver else Night)
+            }
+            Text(
+                if (active) "Distance is calculated from filtered GPS points. Keep the app open."
+                else if (gpsReady) "GPS is ready. Start when safely parked."
+                else "GPS permission and a valid fix are needed to record distance.",
+                color = Muted, fontSize = 9.sp
+            )
+            if (notice.isNotBlank()) Text(notice, color = Gold, fontSize = 9.sp)
         }
     }
 }
