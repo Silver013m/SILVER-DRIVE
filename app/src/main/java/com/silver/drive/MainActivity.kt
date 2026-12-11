@@ -163,7 +163,8 @@ fun SilverDriveApp() {
                         onEnableGps = {
                             permissionLauncher.launch(arrayOf(
                                 Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                                Manifest.permission.POST_NOTIFICATIONS
                             ))
                         })
                 }
@@ -183,7 +184,7 @@ fun SilverDriveApp() {
                     onStart = {
                         if (!locationPermission) {
                             tripNotice = "Grant location permission before starting a trip."
-                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
                         } else {
                             tripDistanceMeters = 0f
                             tripElapsedSeconds = 0L
