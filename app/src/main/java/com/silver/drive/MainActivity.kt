@@ -478,6 +478,9 @@ private fun ObdDiagnosticsCard() {
     var status by remember { mutableStateOf("OBD NOT CONNECTED") }
     var liveData by remember { mutableStateOf(Obd2BluetoothClient.LiveData()) }
     var troubleCodes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pendingTroubleCodes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var permanentTroubleCodes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var freezeFrame by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var adapterInfo by remember { mutableStateOf("") }
 
     fun bluetoothPermissionsGranted(): Boolean =
@@ -588,6 +591,9 @@ private fun ObdDiagnosticsCard() {
                                         val identity = client?.connect(address) ?: error("BLUETOOTH NOT AVAILABLE")
                                         adapterInfo = identity
                                         troubleCodes = emptyList()
+                                        pendingTroubleCodes = emptyList()
+                                        permanentTroubleCodes = emptyList()
+                                        freezeFrame = emptyMap()
                                         status = "ADAPTER READY • STANDARD ECU PIDS: ${client?.supportedPidCount ?: 0}"
                                         connected = true
                                     } catch (error: Exception) {
@@ -606,6 +612,9 @@ private fun ObdDiagnosticsCard() {
                         connected = false
                         liveData = Obd2BluetoothClient.LiveData()
                         troubleCodes = emptyList()
+                        pendingTroubleCodes = emptyList()
+                        permanentTroubleCodes = emptyList()
+                        freezeFrame = emptyMap()
                         adapterInfo = ""
                         status = "OBD DISCONNECTED"
                     },
@@ -624,23 +633,37 @@ private fun ObdDiagnosticsCard() {
                     onClick = {
                         scope.launch {
                             busy = true
-                            status = "READING STORED FAULT CODES…"
+                            status = "SCANNING ECU FAULT MEMORY…"
                             try {
                                 troubleCodes = client?.readTroubleCodes() ?: emptyList()
-                                status = if (troubleCodes.isEmpty()) "NO STORED GENERIC OBD-II CODES REPORTED" else "STORED FAULT CODES READ"
+                                pendingTroubleCodes = client?.readPendingTroubleCodes() ?: emptyList()
+                                permanentTroubleCodes = client?.readPermanentTroubleCodes() ?: emptyList()
+                                freezeFrame = client?.readFreezeFrame() ?: emptyMap()
+                                status = "ECU DIAGNOSTIC SCAN FINISHED • READ-ONLY"
                             } catch (error: Exception) {
-                                status = "DTC READ FAILED: ${error.message ?: "UNKNOWN ERROR"}"
+                                status = "DIAGNOSTIC SCAN ERROR: ${error.message ?: "UNKNOWN ERROR"}"
                             } finally { busy = false }
                         }
                     },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("READ STORED FAULT CODES (DTC)") }
-                if (troubleCodes.isNotEmpty()) {
-                    Text("STORED CODES: ${troubleCodes.joinToString(" • ")}", color = Gold, fontSize = 11.sp)
+                ) { Text("SCAN ECU FAULTS + FREEZE FRAME") }
+                Text("STORED (03): ${troubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ")}",
+                    color = Gold, fontSize = 10.sp)
+                Text("PENDING (07): ${pendingTroubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ")}",
+                    color = Silver, fontSize = 10.sp)
+                Text("PERMANENT (0A): ${permanentTroubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ")}",
+                    color = Silver, fontSize = 10.sp)
+                if (freezeFrame.isNotEmpty()) {
+                    Text("FREEZE FRAME (MODE 02)", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    freezeFrame.forEach { (label, value) ->
+                        Text("$label: $value", color = Silver, fontSize = 10.sp)
+                    }
                 } else {
-                    Text("No codes displayed yet. Read codes while connected.", color = Muted, fontSize = 9.sp)
+                    Text("Freeze-frame data unavailable or not supported by ECU.", color = Muted, fontSize = 9.sp)
                 }
+                Text("An empty result can mean no codes were reported or that this ECU/adapter does not support the mode.",
+                    color = Muted, fontSize = 8.sp)
                 Spacer(Modifier.height(8.dp))
             }
             Text("ECU DATA • UNSUPPORTED PIDS ARE LEFT BLANK", color = Muted, fontSize = 8.sp)
