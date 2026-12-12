@@ -136,7 +136,7 @@ fun SilverDriveApp() {
         object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 val fix = result.lastLocation ?: return
-                val fresh = System.currentTimeMillis() - fix.time in 0..10_000
+                val fresh = System.currentTimeMillis() - fix.time in 0L..10_000L
                 val accurate = fix.hasAccuracy() && fix.accuracy <= 50f
                 if (fix.isFromMockProvider) {
                     liveSpeed = null
