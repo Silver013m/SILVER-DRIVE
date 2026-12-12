@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import androidx.core.location.LocationManagerCompat
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -119,6 +121,32 @@ fun SilverDriveApp() {
         }
     }
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val gpsLocationManager = remember { context.getSystemService(Context.LOCATION_SERVICE) as LocationManager }
+    val nativeGpsListener = remember {
+        LocationListener { fix ->
+            val fresh = System.currentTimeMillis() - fix.time in 0L..10_000L
+            val accurate = fix.hasAccuracy() && fix.accuracy <= 50f
+            if (fix.isFromMockProvider) {
+                liveSpeed = null
+                previousSpeedLocation.value = null
+                gpsStatus = "MOCK LOCATION DETECTED"
+            } else if (fresh && accurate) {
+                val previous = previousSpeedLocation.value
+                val elapsedSeconds = previous?.let {
+                    (fix.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000f
+                }
+                liveSpeed = calculateSpeedKmh(
+                    reportedSpeedMps = if (fix.hasSpeed()) fix.speed else null,
+                    distanceMeters = previous?.distanceTo(fix),
+                    elapsedSeconds = elapsedSeconds
+                )
+                previousSpeedLocation.value = fix
+                gpsStatus = if (liveSpeed != null) "GPS LIVE" else "CALCULATING GPS SPEED"
+            } else {
+                gpsStatus = "WAITING FOR ACCURATE GPS"
+            }
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -174,11 +202,23 @@ fun SilverDriveApp() {
         liveSpeed = null
         previousSpeedLocation.value = null
         if (locationPermission) {
-            val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
-            if (!LocationManagerCompat.isLocationEnabled(locationManager)) {
+            if (!LocationManagerCompat.isLocationEnabled(gpsLocationManager)) {
                 gpsStatus = "TURN ON PHONE LOCATION"
             } else {
                 gpsStatus = "SEARCHING FOR GPS SIGNAL"
+                var nativeGpsStarted = false
+                try {
+                    if (gpsLocationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                        gpsLocationManager.requestLocationUpdates(
+                            LocationManager.GPS_PROVIDER, 1000L, 0f, nativeGpsListener, Looper.getMainLooper()
+                        )
+                        nativeGpsStarted = true
+                    }
+                } catch (_: SecurityException) {
+                    gpsStatus = "LOCATION PERMISSION REQUIRED"
+                } catch (error: Exception) {
+                    gpsStatus = "NATIVE GPS ERROR: ${error.javaClass.simpleName}"
+                }
                 val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
                     .setMinUpdateIntervalMillis(750L)
                     .setMinUpdateDistanceMeters(0f)
@@ -186,18 +226,22 @@ fun SilverDriveApp() {
                 try {
                     fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
                         .addOnFailureListener { error ->
-                            gpsStatus = when (error) {
-                                is SecurityException -> "LOCATION PERMISSION REQUIRED"
-                                else -> "GPS REQUEST FAILED: ${error.javaClass.simpleName}"
+                            if (!nativeGpsStarted) {
+                                gpsStatus = "LOCATION REQUEST FAILED: ${error.javaClass.simpleName}"
                             }
-                            liveSpeed = null
                         }
                 } catch (_: SecurityException) {
-                    gpsStatus = "LOCATION PERMISSION REQUIRED"
+                    if (!nativeGpsStarted) gpsStatus = "LOCATION PERMISSION REQUIRED"
+                }
+                if (!nativeGpsStarted && !gpsLocationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    gpsStatus = "GPS PROVIDER DISABLED"
                 }
             }
         }
-        onDispose { fusedClient.removeLocationUpdates(locationCallback) }
+        onDispose {
+            fusedClient.removeLocationUpdates(locationCallback)
+            try { gpsLocationManager.removeUpdates(nativeGpsListener) } catch (_: SecurityException) { }
+        }
     }
 
     val distance = parseLocalizedNumber(distanceText)?.takeIf { it > 0.0 }
