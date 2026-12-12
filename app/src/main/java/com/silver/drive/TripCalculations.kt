@@ -2,6 +2,20 @@ package com.silver.drive
 
 import org.json.JSONArray
 
+/** Uses GPS speed when available, otherwise derives it from consecutive fixes. */
+internal fun calculateSpeedKmh(
+    reportedSpeedMps: Float?, distanceMeters: Float?, elapsedSeconds: Float?
+): Float? {
+    if (reportedSpeedMps != null && reportedSpeedMps.isFinite() && reportedSpeedMps >= 0f) {
+        return (reportedSpeedMps * 3.6f).takeIf { it.isFinite() }
+    }
+    if (distanceMeters == null || elapsedSeconds == null ||
+        !distanceMeters.isFinite() || !elapsedSeconds.isFinite() ||
+        distanceMeters < 0f || elapsedSeconds <= 0f) return null
+    val speed = distanceMeters / elapsedSeconds * 3.6f
+    return speed.takeIf { it.isFinite() && it <= 250f }
+}
+
 /** Pure calculations shared by the UI and unit tests. */
 internal fun parseLocalizedNumber(raw: String): Double? {
     val normalized = buildString {
