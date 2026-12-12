@@ -6,15 +6,13 @@ import org.json.JSONArray
 internal fun parseLocalizedNumber(raw: String): Double? {
     val normalized = buildString {
         raw.trim().forEach { ch ->
-            append(
-                when (ch) {
-                    in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
-                    in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
-                    '٫', ',' -> '.'
-                    '٬', ' ' -> continue
-                    else -> ch
-                }
-            )
+            when (ch) {
+                in '۰'..'۹' -> append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> append(('0'.code + (ch.code - '٠'.code)).toChar())
+                '٫', ',' -> append('.')
+                '٬', ' ' -> Unit
+                else -> append(ch)
+            }
         }
     }
     return normalized.toDoubleOrNull()
