@@ -32,7 +32,12 @@ class Obd2BluetoothClient(
         val coolantCelsius: Int? = null,
         val vehicleSpeedKmh: Int? = null,
         val engineLoadPercent: Float? = null,
-        val intakeAirTemperatureCelsius: Int? = null
+        val intakeAirTemperatureCelsius: Int? = null,
+        val intakeManifoldPressureKpa: Int? = null,
+        val massAirFlowGramsPerSecond: Float? = null,
+        val controlModuleVoltage: Float? = null,
+        val timingAdvanceDegrees: Float? = null,
+        val engineRuntimeSeconds: Int? = null
     )
 
     @Volatile private var socket: BluetoothSocket? = null
@@ -70,17 +75,29 @@ class Obd2BluetoothClient(
         }
     }
 
-    /** Returns standard Mode 01 PIDs advertised in response to 0100. */
+    /**
+     * Reads the standard Mode 01 support bitmaps in 32-PID pages.
+     * The continuation bit is PID base+32 (the least-significant bit
+     * of the fourth bitmap byte). Only advertised PIDs are queried.
+     */
     private suspend fun discoverSupportedPids(): Set<Int> {
-        val response = command("0100")
-        val bytes = responseBytes(response, "4100", 8) ?: return emptySet()
         val result = mutableSetOf<Int>()
-        for (offset in 0 until 32) {
-            val byteIndex = offset / 8
-            val bitIndex = 7 - (offset % 8)
-            if ((bytes[byteIndex] and (1 shl bitIndex)) != 0) {
-                result.add(offset + 1)
+        var base = 0
+        repeat(8) {
+            val commandPid = base.toString(16).uppercase().padStart(2, '0')
+            val marker = "41$commandPid"
+            val response = command("01$commandPid")
+            val bytes = responseBytes(response, marker, 8) ?: return result
+            for (offset in 0 until 32) {
+                val byteIndex = offset / 8
+                val bitIndex = 7 - (offset % 8)
+                if ((bytes[byteIndex] and (1 shl bitIndex)) != 0) {
+                    result.add(base + offset + 1)
+                }
             }
+            val hasNextPage = (bytes[3] and 0x01) != 0
+            if (!hasNextPage) return result
+            base += 0x20
         }
         return result
     }
@@ -88,18 +105,26 @@ class Obd2BluetoothClient(
     suspend fun readLiveData(): LiveData = withContext(Dispatchers.IO) {
         check(socket?.isConnected == true) { "OBD adapter is not connected" }
         val supported = supportedPids ?: emptySet()
-
         fun has(pid: Int) = supported.contains(pid)
+        fun bytes(pid: Int, count: Int = 1): IntArray? =
+            if (has(pid)) safePid("01" + pid.toString(16).uppercase().padStart(2, '0'))
+                ?.takeIf { it.size >= count } else null
 
+        val rpm = bytes(0x0C, 2)
+        val maf = bytes(0x10, 2)
+        val voltage = bytes(0x42, 2)
+        val runtime = bytes(0x1F, 2)
         LiveData(
-            rpm = if (has(0x0C)) safePid("010C")?.takeIf { it.size >= 2 }
-                ?.let { (it[0] * 256 + it[1]) / 4 } else null,
-            coolantCelsius = if (has(0x05)) safePid("0105")?.firstOrNull()?.minus(40) else null,
-            vehicleSpeedKmh = if (has(0x0D)) safePid("010D")?.firstOrNull() else null,
-            engineLoadPercent = if (has(0x04)) safePid("0104")?.firstOrNull()
-                ?.let { it * 100f / 255f } else null,
-            intakeAirTemperatureCelsius = if (has(0x0F))
-                safePid("010F")?.firstOrNull()?.minus(40) else null
+            rpm = rpm?.let { (it[0] * 256 + it[1]) / 4 },
+            coolantCelsius = bytes(0x05)?.firstOrNull()?.minus(40),
+            vehicleSpeedKmh = bytes(0x0D)?.firstOrNull(),
+            engineLoadPercent = bytes(0x04)?.firstOrNull()?.let { it * 100f / 255f },
+            intakeAirTemperatureCelsius = bytes(0x0F)?.firstOrNull()?.minus(40),
+            intakeManifoldPressureKpa = bytes(0x0B)?.firstOrNull(),
+            massAirFlowGramsPerSecond = maf?.let { (it[0] * 256 + it[1]) / 100f },
+            controlModuleVoltage = voltage?.let { (it[0] * 256 + it[1]) / 1000f },
+            timingAdvanceDegrees = bytes(0x0E)?.firstOrNull()?.let { it / 2f - 64f },
+            engineRuntimeSeconds = runtime?.let { it[0] * 256 + it[1] }
         )
     }
 
@@ -107,16 +132,14 @@ class Obd2BluetoothClient(
         try { pid(request) } catch (_: Exception) { null }
 
     private suspend fun pid(request: String): IntArray? {
-        val marker = when (request) {
-            "010C" -> "410C"
-            "0105" -> "4105"
-            "010D" -> "410D"
-            "0104" -> "4104"
-            "010F" -> "410F"
+        val pidHex = request.takeLast(2).uppercase()
+        val marker = "41$pidHex"
+        val expectedBytes = when (pidHex) {
+            "0C", "10", "1F", "42" -> 2
+            "04", "05", "0D", "0E", "0B", "0F" -> 1
             else -> return null
         }
         val response = command(request)
-        val expectedBytes = if (request == "010C") 2 else 1
         return responseBytes(response, marker, expectedBytes * 2)
     }
 
