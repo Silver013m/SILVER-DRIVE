@@ -511,6 +511,9 @@ private fun ObdDiagnosticsCard() {
     var ecuLabelText by remember {
         mutableStateOf(ecuPrefs.getString("ecu_label_text", "") ?: "")
     }
+    var ecuModuleTarget by remember {
+        mutableStateOf(ecuPrefs.getString("ecu_module_target", "UNKNOWN") ?: "UNKNOWN")
+    }
     val selectedEcuProfile = remember(selectedEcuId) {
         PeugeotEcuProfileCatalog.profiles.firstOrNull { it.id == selectedEcuId }
             ?: PeugeotEcuProfileCatalog.genericObdOnlyProfile()
@@ -627,6 +630,38 @@ private fun ObdDiagnosticsCard() {
                     }
                 }
             }
+            Text("DIAGNOSTIC MODULE TARGET", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(
+                    "UNKNOWN" to "UNSPECIFIED",
+                    "PETROL" to "PETROL ECU",
+                    "GAS" to "GAS ECU"
+                ).forEach { (value, label) ->
+                    val selected = ecuModuleTarget == value
+                    TextButton(
+                        onClick = {
+                            ecuModuleTarget = value
+                            ecuPrefs.edit().putString("ecu_module_target", value).apply()
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (selected) Gold else Muted
+                        )
+                    ) {
+                        Text(if (selected) "• $label" else label, fontSize = 8.sp)
+                    }
+                }
+            }
+            Text(
+                when (ecuModuleTarget) {
+                    "PETROL" -> "Selected target: petrol ECU. This is a user label; the current OBD link is not routed to a separate module."
+                    "GAS" -> "Selected target: gas ECU. This is a user label; separate access depends on vehicle wiring and adapter support."
+                    else -> "Module not selected. No petrol/gas ECU routing is assumed."
+                },
+                color = Muted,
+                fontSize = 8.sp
+            )
             Text(
                 when (ecuArchitecture) {
                     "SINGLE" -> "User-configured: integrated bi-fuel ECU. This does not prove the physical layout."
