@@ -502,6 +502,13 @@ private fun ObdDiagnosticsCard() {
     var permanentTroubleCodes by remember { mutableStateOf<List<String>>(emptyList()) }
     var freezeFrame by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var adapterInfo by remember { mutableStateOf("") }
+    val ecuPrefs = remember { context.getSharedPreferences("silver_drive_ecu", Context.MODE_PRIVATE) }
+    var selectedEcuId by remember { mutableStateOf(ecuPrefs.getString("selected_ecu_profile", "GENERIC_OBD_II") ?: "GENERIC_OBD_II") }
+    var showEcuPicker by remember { mutableStateOf(false) }
+    val selectedEcuProfile = remember(selectedEcuId) {
+        PeugeotEcuProfileCatalog.profiles.firstOrNull { it.id == selectedEcuId }
+            ?: PeugeotEcuProfileCatalog.genericObdOnlyProfile()
+    }
 
     fun bluetoothPermissionsGranted(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -571,6 +578,71 @@ private fun ObdDiagnosticsCard() {
             Spacer(Modifier.height(8.dp))
             Text(status, color = Gold, fontSize = 9.sp)
             if (adapterInfo.isNotBlank()) Text(adapterInfo, color = Muted, fontSize = 8.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("SELECTED ECU PROFILE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            OutlinedButton(
+                onClick = { showEcuPicker = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            ) {
+                Icon(Icons.Default.Memory, null)
+                Spacer(Modifier.width(8.dp))
+                Text(selectedEcuProfile.displayName, color = Silver)
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.ExpandMore, null)
+            }
+            Text(
+                if (selectedEcuProfile.readiness == EcuProfileReadiness.GENERIC_OBD_ONLY)
+                    "Generic standard OBD-II only. ECU family not confirmed."
+                else
+                    "Manual profile selection only • vendor-specific commands remain disabled until verified.",
+                color = Muted,
+                fontSize = 8.sp
+            )
+            if (showEcuPicker) {
+                AlertDialog(
+                    onDismissRequest = { showEcuPicker = false },
+                    title = { Text("CHOOSE PEUGEOT ECU") },
+                    text = {
+                        Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                            Text("Choose the ECU model printed on its label. If unsure, keep Generic OBD-II.", color = Muted, fontSize = 11.sp)
+                            Spacer(Modifier.height(8.dp))
+                            TextButton(
+                                onClick = {
+                                    selectedEcuId = "GENERIC_OBD_II"
+                                    ecuPrefs.edit().putString("selected_ecu_profile", selectedEcuId).apply()
+                                    showEcuPicker = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text("Generic OBD-II • Auto / unknown", color = Silver, fontWeight = FontWeight.Bold)
+                                    Text("Safe fallback; standard OBD-II services only.", color = Muted, fontSize = 9.sp)
+                                }
+                            }
+                            PeugeotEcuProfileCatalog.profiles.forEach { profile ->
+                                TextButton(
+                                    onClick = {
+                                        selectedEcuId = profile.id
+                                        ecuPrefs.edit().putString("selected_ecu_profile", selectedEcuId).apply()
+                                        showEcuPicker = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(profile.displayName, color = Silver, fontWeight = FontWeight.Bold)
+                                        Text(profile.vehicleNotes, color = Muted, fontSize = 9.sp)
+                                        Text("IDENTIFICATION CANDIDATE • special diagnostics not enabled", color = Gold, fontSize = 8.sp)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showEcuPicker = false }) { Text("CLOSE") }
+                    }
+                )
+            }
             Spacer(Modifier.height(10.dp))
 
             if (!connected) {
