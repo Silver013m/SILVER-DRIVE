@@ -3,6 +3,7 @@ package com.silver.drive
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.content.res.Configuration
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
@@ -38,10 +39,12 @@ import com.google.android.gms.location.Priority
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -63,6 +66,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun SilverDriveApp() {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val prefs = remember { context.getSharedPreferences("silver_drive", Context.MODE_PRIVATE) }
     var distanceText by remember { mutableStateOf(prefs.getString("route_distance", "") ?: "") }
     var speedText by remember { mutableStateOf(prefs.getString("route_speed", "") ?: "") }
@@ -188,7 +193,7 @@ fun SilverDriveApp() {
         Surface(Modifier.fillMaxSize(), color = Night) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = if (isLandscape) 14.dp else 20.dp, vertical = if (isLandscape) 10.dp else 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -198,109 +203,168 @@ fun SilverDriveApp() {
                     }
                     Icon(Icons.Default.DirectionsCar, null, tint = Gold, modifier = Modifier.size(28.dp))
                 }
-                Spacer(Modifier.height(20.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("DRIVING COCKPIT", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp)
-                    Text("OFFLINE MODE", color = Gold, fontSize = 10.sp, letterSpacing = 1.sp)
-                }
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                    SpeedGauge(speedKmh = liveSpeed, status = gpsStatus,
-                        onEnableGps = {
-                            permissionLauncher.launch(arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            ))
-                        })
-                }
-                val tripKm = tripDistanceMeters / 1000f
-                val tripHours = tripElapsedSeconds / 3600f
-                val tripAverage = if (tripHours > 0f) tripKm / tripHours else 0f
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("TRIP DISTANCE", String.format(java.util.Locale.US, "%.2f", tripKm), "km", Modifier.weight(1f))
-                    MetricCard("TRIP TIME", formatClock(tripElapsedSeconds), "", Modifier.weight(1f))
-                    MetricCard("AVG. SPEED", if (tripAverage > 0f) tripAverage.toInt().toString() else "0", "km/h", Modifier.weight(1f))
-                }
                 Spacer(Modifier.height(12.dp))
-                TripControlCard(
-                    active = tripActive,
-                    gpsReady = locationPermission && gpsStatus == "GPS LIVE",
-                    notice = tripNotice,
-                    onStart = {
-                        if (!locationPermission) {
-                            tripNotice = "Grant location permission before starting a trip."
-                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                        } else {
-                            tripDistanceMeters = 0f
-                            tripElapsedSeconds = 0L
-                            tripStartWallTime = System.currentTimeMillis()
-                            tripActive = true
-                            tripNotice = "Background trip recording started."
-                            prefs.edit().putBoolean("trip_active", true)
-                                .putFloat("trip_distance_m", 0f)
-                                .putLong("trip_start_wall", tripStartWallTime).apply()
+                val dashboardCore: @Composable ColumnScope.() -> Unit = {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("DRIVING COCKPIT", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp)
+                        Text("OFFLINE MODE", color = Gold, fontSize = 10.sp, letterSpacing = 1.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().height(if (isLandscape) 245.dp else 220.dp), contentAlignment = Alignment.Center) {
+                        SpeedGauge(speedKmh = liveSpeed, status = gpsStatus,
+                            onEnableGps = {
+                                permissionLauncher.launch(arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                ))
+                            })
+                    }
+                    val tripKm = tripDistanceMeters / 1000f
+                    val tripHours = tripElapsedSeconds / 3600f
+                    val tripAverage = if (tripHours > 0f) tripKm / tripHours else 0f
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricCard("TRIP DISTANCE", String.format(java.util.Locale.US, "%.2f", tripKm), "km", Modifier.weight(1f))
+                        MetricCard("TRIP TIME", formatClock(tripElapsedSeconds), "", Modifier.weight(1f))
+                        MetricCard("AVG. SPEED", if (tripAverage > 0f) tripAverage.toInt().toString() else "0", "km/h", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    TripControlCard(
+                        active = tripActive,
+                        gpsReady = locationPermission && gpsStatus == "GPS LIVE",
+                        notice = tripNotice,
+                        onStart = {
+                            if (!locationPermission) {
+                                tripNotice = "Grant location permission before starting a trip."
+                                permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            } else {
+                                tripDistanceMeters = 0f
+                                tripElapsedSeconds = 0L
+                                tripStartWallTime = System.currentTimeMillis()
+                                tripActive = true
+                                tripNotice = "Background trip recording started."
+                                prefs.edit().putBoolean("trip_active", true)
+                                    .putFloat("trip_distance_m", 0f)
+                                    .putLong("trip_start_wall", tripStartWallTime).apply()
+                            }
+                        },
+                        onStop = {
+                            val summary = "Distance %.2f km • Time %s • Avg %d km/h".format(
+                                java.util.Locale.US, tripKm, formatClock(tripElapsedSeconds), tripAverage.toInt()
+                            )
+                            lastTripSummary = summary
+                            val history = try { JSONArray(savedTrips) } catch (_: Exception) { JSONArray() }
+                            val entry = JSONObject().put("endedAt", System.currentTimeMillis())
+                                .put("distanceKm", tripKm.toDouble())
+                                .put("durationSeconds", tripElapsedSeconds)
+                                .put("averageKmh", tripAverage.toDouble())
+                            history.put(entry)
+                            savedTrips = trimTripHistory(history, 50).toString()
+                            prefs.edit().putString("trip_history_json", savedTrips)
+                                .putString("last_trip_summary", summary)
+                                .putBoolean("trip_active", false).remove("trip_start_wall").apply()
+                            context.startService(Intent(context, TripTrackingService::class.java).setAction(TripTrackingService.ACTION_STOP))
+                            tripActive = false
+                            tripNotice = "Trip saved on this device."
                         }
-                    },
-                    onStop = {
-                        val summary = "Distance %.2f km • Time %s • Avg %d km/h".format(
-                            java.util.Locale.US, tripKm, formatClock(tripElapsedSeconds), tripAverage.toInt()
-                        )
-                        lastTripSummary = summary
-                        val history = try { JSONArray(savedTrips) } catch (_: Exception) { JSONArray() }
-                        val entry = JSONObject().put("endedAt", System.currentTimeMillis())
-                            .put("distanceKm", tripKm.toDouble())
-                            .put("durationSeconds", tripElapsedSeconds)
-                            .put("averageKmh", tripAverage.toDouble())
-                        history.put(entry)
-                        savedTrips = trimTripHistory(history, 50).toString()
-                        prefs.edit().putString("trip_history_json", savedTrips)
-                            .putString("last_trip_summary", summary)
-                            .putBoolean("trip_active", false).remove("trip_start_wall").apply()
-                        context.startService(Intent(context, TripTrackingService::class.java).setAction(TripTrackingService.ACTION_STOP))
-                        tripActive = false
-                        tripNotice = "Trip saved on this device."
+                    )
+                    Text("LAST TRIP", color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                    Text(lastTripSummary, color = Muted, fontSize = 10.sp)
+                }
+                val dashboardDetails: @Composable ColumnScope.() -> Unit = {
+                    RouteEtaCard(
+                        distanceText = distanceText,
+                        speedText = speedText,
+                        etaMinutes = etaMinutes,
+                        onDistanceChange = {
+                            distanceText = it
+                            prefs.edit().putString("route_distance", it).apply()
+                        },
+                        onSpeedChange = {
+                            speedText = it
+                            prefs.edit().putString("route_speed", it).apply()
+                        }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    CompassCard(headingDegrees = headingDegrees)
+                    Spacer(Modifier.height(12.dp))
+                    FuelCostCard(
+                        priceT@Composable
+private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit) {
+    val shownSpeed = speedKmh?.coerceIn(0f, 220f) ?: 0f
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 270.dp), contentAlignment = Alignment.Center) {
+        val dialHeight = maxHeight
+        Canvas(Modifier.fillMaxSize()) {
+            val centerX = size.width / 2f
+            val centerY = size.height * 0.72f
+            val radius = minOf(size.width * 0.43f, size.height * 0.78f)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            }
+            drawIntoCanvas { canvas ->
+                val native = canvas.nativeCanvas
+                val save = native.save()
+                native.translate(centerX, centerY)
+                val rect = android.graphics.RectF(-radius, -radius, radius, radius)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                paint.strokeWidth = 12.dp.toPx()
+                paint.color = android.graphics.Color.rgb(54, 62, 70)
+                native.drawArc(rect, 150f, 240f, false, paint)
+                paint.strokeWidth = 3.dp.toPx()
+                for (tick in 0..44) {
+                    val angle = Math.toRadians(150.0 + tick * (240.0 / 44.0))
+                    val major = tick % 4 == 0
+                    val outer = radius - 5.dp.toPx()
+                    val inner = outer - if (major) 17.dp.toPx() else 8.dp.toPx()
+                    val x1 = kotlin.math.cos(angle).toFloat() * inner
+                    val y1 = kotlin.math.sin(angle).toFloat() * inner
+                    val x2 = kotlin.math.cos(angle).toFloat() * outer
+                    val y2 = kotlin.math.sin(angle).toFloat() * outer
+                    paint.color = if (major) android.graphics.Color.rgb(214, 174, 88) else android.graphics.Color.rgb(130, 140, 150)
+                    paint.strokeWidth = if (major) 2.4.dp.toPx() else 1.2.dp.toPx()
+                    native.drawLine(x1, y1, x2, y2, paint)
+                    if (major) {
+                        val value = (tick / 4) * 20
+                        val labelRadius = radius - 31.dp.toPx()
+                        paint.style = android.graphics.Paint.Style.FILL
+                        paint.textSize = 10.sp.toPx()
+                        paint.color = android.graphics.Color.rgb(216, 222, 229)
+                        native.drawText(value.toString(), kotlin.math.cos(angle).toFloat() * labelRadius,
+                            kotlin.math.sin(angle).toFloat() * labelRadius + 4.dp.toPx(), paint)
+                        paint.style = android.graphics.Paint.Style.STROKE
                     }
-                )
-                Text("LAST TRIP", color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
-                Text(lastTripSummary, color = Muted, fontSize = 10.sp)
-                Spacer(Modifier.height(14.dp))
-                RouteEtaCard(
-                    distanceText = distanceText,
-                    speedText = speedText,
-                    etaMinutes = etaMinutes,
-                    onDistanceChange = {
-                        distanceText = it
-                        prefs.edit().putString("route_distance", it).apply()
-                    },
-                    onSpeedChange = {
-                        speedText = it
-                        prefs.edit().putString("route_speed", it).apply()
-                    }
-                )
-                Spacer(Modifier.height(14.dp))
-                CompassCard(headingDegrees = headingDegrees)
-                Spacer(Modifier.height(12.dp))
-                FuelCostCard(
-                    priceText = fuelPriceText,
-                    consumptionText = fuelConsumptionText,
-                    onPriceChange = { fuelPriceText = it; prefs.edit().putString("fuel_price_litre", it).apply() },
-                    onConsumptionChange = { fuelConsumptionText = it; prefs.edit().putString("fuel_consumption", it).apply() },
-                    distanceKm = tripKm.toDouble()
-                )
-                Spacer(Modifier.height(12.dp))
-                TripHistoryCard(historyJson = savedTrips)
-                Spacer(Modifier.height(16.dp))
-                Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
-                Spacer(Modifier.height(6.dp))
-                Text("PREMIUM AUTOMOTIVE • v0.6.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                }
+                val needleAngle = Math.toRadians(150.0 + (shownSpeed / 220f) * 240.0)
+                val needleLength = radius - 43.dp.toPx()
+                paint.color = android.graphics.Color.rgb(210, 65, 55)
+                paint.strokeWidth = 4.dp.toPx()
+                native.drawLine(0f, 0f, kotlin.math.cos(needleAngle).toFloat() * needleLength,
+                    kotlin.math.sin(needleAngle).toFloat() * needleLength, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.color = android.graphics.Color.rgb(214, 174, 88)
+                native.drawCircle(0f, 0f, 7.dp.toPx(), paint)
+                native.restoreToCount(save)
+            }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("km/h", color = Gold, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text(speedKmh?.let { it.toInt().toString() } ?: "— —",
+                color = Silver, fontSize = if (maxWidth < 380.dp) 34.sp else 40.sp, fontWeight = FontWeight.Light)
+            Text(status, color = Gold, fontSize = 8.sp, letterSpacing = 1.sp, maxLines = 1)
+            if (speedKmh == null) {
+                TextButton(onClick = onEnableGps, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    Text(if (status == "LOCATION PERMISSION REQUIRED" || status == "LOCATION PERMISSION DENIED") "ENABLE GPS" else "RETRY GPS",
+                        color = Gold, fontSize = 9.sp)
+                }
             }
         }
     }
 }
-
-@Composable
-private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit) {
-    Box(Modifier.fillMaxWidth().aspectRatio(1.7f), contentAlignment = Alignment.Center) {
+ent.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 13.dp.toPx()
             val diameter = size.minDimension * .82f
