@@ -477,18 +477,20 @@ private fun ObdDiagnosticsCard() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("OBD NOT CONNECTED") }
     var liveData by remember { mutableStateOf(Obd2BluetoothClient.LiveData()) }
+    var troubleCodes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var adapterInfo by remember { mutableStateOf("") }
 
-    fun bluetoothPermissionGranted(): Boolean =
+    fun bluetoothPermissionsGranted(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
-            PackageManager.PERMISSION_GRANTED
+            (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED)
 
     fun loadPairedDevices() {
         if (adapter == null) {
             status = "BLUETOOTH NOT AVAILABLE"
             return
         }
-        if (!bluetoothPermissionGranted()) {
+        if (!bluetoothPermissionsGranted()) {
             status = "BLUETOOTH PERMISSION REQUIRED"
             return
         }
@@ -506,9 +508,9 @@ private fun ObdDiagnosticsCard() {
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) loadPairedDevices() else status = "BLUETOOTH PERMISSION DENIED"
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.all { it }) loadPairedDevices() else status = "BLUETOOTH PERMISSION DENIED"
     }
 
     LaunchedEffect(connected) {
@@ -545,13 +547,14 @@ private fun ObdDiagnosticsCard() {
             }
             Spacer(Modifier.height(8.dp))
             Text(status, color = Gold, fontSize = 9.sp)
+            if (adapterInfo.isNotBlank()) Text(adapterInfo, color = Muted, fontSize = 8.sp)
             Spacer(Modifier.height(10.dp))
 
             if (!connected) {
                 OutlinedButton(
                     onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !bluetoothPermissionGranted()) {
-                            permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !bluetoothPermissionsGranted()) {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
                         } else loadPairedDevices()
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -583,7 +586,9 @@ private fun ObdDiagnosticsCard() {
                                     status = "CONNECTING TO OBD ADAPTER…"
                                     try {
                                         val identity = client?.connect(address) ?: error("BLUETOOTH NOT AVAILABLE")
-                                        status = "ADAPTER: $identity • CHECKING ECU PIDS"
+                                        adapterInfo = identity
+                                        troubleCodes = emptyList()
+                                        status = "ADAPTER READY • STANDARD ECU PIDS: ${client?.supportedPidCount ?: 0}"
                                         connected = true
                                     } catch (error: Exception) {
                                         client?.disconnect()
@@ -600,6 +605,8 @@ private fun ObdDiagnosticsCard() {
                         client?.disconnect()
                         connected = false
                         liveData = Obd2BluetoothClient.LiveData()
+                        troubleCodes = emptyList()
+                        adapterInfo = ""
                         status = "OBD DISCONNECTED"
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -612,6 +619,30 @@ private fun ObdDiagnosticsCard() {
             }
 
             Spacer(Modifier.height(12.dp))
+            if (connected) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            status = "READING STORED FAULT CODES…"
+                            try {
+                                troubleCodes = client?.readTroubleCodes() ?: emptyList()
+                                status = if (troubleCodes.isEmpty()) "NO STORED GENERIC OBD-II CODES REPORTED" else "STORED FAULT CODES READ"
+                            } catch (error: Exception) {
+                                status = "DTC READ FAILED: ${error.message ?: "UNKNOWN ERROR"}"
+                            } finally { busy = false }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("READ STORED FAULT CODES (DTC)") }
+                if (troubleCodes.isNotEmpty()) {
+                    Text("STORED CODES: ${troubleCodes.joinToString(" • ")}", color = Gold, fontSize = 11.sp)
+                } else {
+                    Text("No codes displayed yet. Read codes while connected.", color = Muted, fontSize = 9.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             Text("ECU DATA • UNSUPPORTED PIDS ARE LEFT BLANK", color = Muted, fontSize = 8.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ObdValueTile("ENGINE RPM", liveData.rpm?.toString() ?: "—", "rpm", Modifier.weight(1f))
