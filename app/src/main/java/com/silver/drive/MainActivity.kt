@@ -291,9 +291,16 @@ fun SilverDriveApp() {
                     }
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.fillMaxWidth().height(if (isLandscape) 250.dp else 230.dp), contentAlignment = Alignment.Center) {
-                        SpeedGauge(liveSpeed, gpsStatus) {
-                            if (locationPermission) gpsRetryToken++ else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                        }
+                        SpeedGauge(
+                            speedKmh = liveSpeed,
+                            status = gpsStatus,
+                            onEnableGps = {
+                                if (locationPermission) gpsRetryToken++ else permissionLauncher.launch(
+                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                                )
+                            },
+                            gaugeHeight = if (isLandscape) 250.dp else 230.dp
+                        )
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MetricCard("TRIP DISTANCE", String.format(java.util.Locale.US, "%.2f", tripKm), "km", Modifier.weight(1f))
