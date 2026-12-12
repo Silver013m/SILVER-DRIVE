@@ -287,6 +287,9 @@ fun SilverDriveApp() {
                         showPowerMetrics = true,
                         estimatedHorsepower = estimatedHorsepower,
                         accelerationMps2 = liveAcceleration,
+                        averageSpeedKmh = if (tripElapsedSeconds > 0L) {
+                            (tripDistanceMeters / 1000f) / (tripElapsedSeconds / 3600f)
+                        } else null,
                         gaugeHeight = 230.dp
                     )
                 }
@@ -403,6 +406,7 @@ private fun SpeedGauge(
     showPowerMetrics: Boolean = false,
     estimatedHorsepower: Float? = null,
     accelerationMps2: Float? = null,
+    averageSpeedKmh: Float? = null,
     gaugeHeight: androidx.compose.ui.unit.Dp = 190.dp
 ) {
     val shownSpeed = speedKmh?.coerceIn(0f, 220f) ?: 0f
@@ -436,21 +440,33 @@ private fun SpeedGauge(
             }
         }
         if (showPowerMetrics) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(9.dp))
+            Row(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(vertical = 10.dp, horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    Text("EST. ENGINE POWER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-                    Text(estimatedHorsepower?.let { "%.0f HP".format(java.util.Locale.US, it) } ?: "— HP",
-                        color = Gold, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text("ACCELERATION", color = Muted, fontSize = 8.sp, letterSpacing = 0.5.sp, maxLines = 1)
+                    Text(accelerationMps2?.let { "%+.2f".format(java.util.Locale.US, it) } ?: "—",
+                        color = Silver, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("m/s²", color = Muted, fontSize = 8.sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    Text("LIVE ACCELERATION", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-                    Text(accelerationMps2?.let { "%+.2f m/s²".format(java.util.Locale.US, it) } ?: "— m/s²",
-                        color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                    Text("EST. POWER", color = Muted, fontSize = 8.sp, letterSpacing = 0.5.sp, maxLines = 1)
+                    Text(estimatedHorsepower?.let { "%.0f".format(java.util.Locale.US, it) } ?: "—",
+                        color = Gold, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("HP", color = Muted, fontSize = 8.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text("AVG. SPEED", color = Muted, fontSize = 8.sp, letterSpacing = 0.5.sp, maxLines = 1)
+                    Text(averageSpeedKmh?.takeIf { it.isFinite() && it > 0f }?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—",
+                        color = Silver, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("km/h", color = Muted, fontSize = 8.sp)
                 }
             }
-            Text("GPS-BASED ESTIMATE • NOT ECU MEASUREMENT", color = Muted, fontSize = 8.sp, letterSpacing = 0.7.sp)
+            Text("GPS TELEMETRY • POWER IS AN ESTIMATE, NOT AN ECU READING",
+                color = Muted, fontSize = 7.sp, letterSpacing = 0.35.sp, maxLines = 1)
         }
         if (showStatus) {
             Text(status, color = Gold, fontSize = 9.sp, letterSpacing = 1.2.sp, maxLines = 1)
