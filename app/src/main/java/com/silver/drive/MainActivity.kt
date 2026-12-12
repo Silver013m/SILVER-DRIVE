@@ -78,6 +78,8 @@ fun SilverDriveApp() {
         )
     }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
+    var liveAcceleration by remember { mutableStateOf<Float?>(null) }
+    var estimatedHorsepower by remember { mutableStateOf<Float?>(null) }
     var gpsRetryToken by remember { mutableIntStateOf(0) }
     val previousSpeedLocation = remember { mutableStateOf<Location?>(null) }
     var gpsStatus by remember { mutableStateOf(if (locationPermission) "CHECKING LOCATION SERVICES" else "PRECISE LOCATION PERMISSION REQUIRED") }
@@ -130,6 +132,8 @@ fun SilverDriveApp() {
             val accurate = fix.hasAccuracy() && fix.accuracy <= 100f
             if (fix.isFromMockProvider) {
                 liveSpeed = null
+                liveAcceleration = null
+                estimatedHorsepower = null
                 previousSpeedLocation.value = null
                 gpsStatus = "MOCK LOCATION DETECTED"
             } else if (fresh && accurate) {
@@ -137,11 +141,14 @@ fun SilverDriveApp() {
                 val elapsedSeconds = previous?.let {
                     (fix.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000f
                 }
-                liveSpeed = calculateSpeedKmh(
+                val measuredSpeed = calculateSpeedKmh(
                     reportedSpeedMps = if (fix.hasSpeed()) fix.speed else null,
                     distanceMeters = previous?.distanceTo(fix),
                     elapsedSeconds = elapsedSeconds
                 )
+                liveAcceleration = estimateLongitudinalAcceleration(liveSpeed, measuredSpeed, elapsedSeconds)
+                liveSpeed = measuredSpeed
+                estimatedHorsepower = measuredSpeed?.let { estimatePeugeot405Horsepower(it, liveAcceleration) }
                 previousSpeedLocation.value = fix
                 gpsStatus = if (liveSpeed != null) "GPS LIVE" else "GPS FIX RECEIVED - WAITING FOR SPEED"
             } else {
@@ -184,11 +191,14 @@ fun SilverDriveApp() {
                         (fix.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000f
                     }
                     val distanceMeters = previous?.distanceTo(fix)
-                    liveSpeed = calculateSpeedKmh(
+                    val measuredSpeed = calculateSpeedKmh(
                         reportedSpeedMps = if (fix.hasSpeed()) fix.speed else null,
                         distanceMeters = distanceMeters,
                         elapsedSeconds = elapsedSeconds
                     )
+                    liveAcceleration = estimateLongitudinalAcceleration(liveSpeed, measuredSpeed, elapsedSeconds)
+                    liveSpeed = measuredSpeed
+                    estimatedHorsepower = measuredSpeed?.let { estimatePeugeot405Horsepower(it, liveAcceleration) }
                     previousSpeedLocation.value = fix
                     gpsStatus = if (liveSpeed != null) "GPS LIVE" else "CALCULATING GPS SPEED"
                 } else {
@@ -201,6 +211,8 @@ fun SilverDriveApp() {
     }
     DisposableEffect(locationPermission, gpsRetryToken) {
         liveSpeed = null
+        liveAcceleration = null
+        estimatedHorsepower = null
         previousSpeedLocation.value = null
         if (locationPermission) {
             if (!LocationManagerCompat.isLocationEnabled(gpsLocationManager)) {
@@ -266,7 +278,10 @@ fun SilverDriveApp() {
                         },
                         showStatus = false,
                         showRetry = false,
-                        gaugeHeight = 280.dp
+                        showPowerMetrics = true,
+                        estimatedHorsepower = estimatedHorsepower,
+                        accelerationMps2 = liveAcceleration,
+                        gaugeHeight = 230.dp
                     )
                 }
             } else {
@@ -377,6 +392,9 @@ private fun SpeedGauge(
     onEnableGps: () -> Unit,
     showStatus: Boolean = true,
     showRetry: Boolean = true,
+    showPowerMetrics: Boolean = false,
+    estimatedHorsepower: Float? = null,
+    accelerationMps2: Float? = null,
     gaugeHeight: androidx.compose.ui.unit.Dp = 190.dp
 ) {
     val shownSpeed = speedKmh?.coerceIn(0f, 220f) ?: 0f
@@ -408,6 +426,23 @@ private fun SpeedGauge(
                 Text(speedKmh?.let { it.toInt().toString() } ?: "— —", color = Silver, fontSize = 38.sp, fontWeight = FontWeight.Light)
                 Text("km/h", color = Gold, fontSize = 10.sp, letterSpacing = 1.5.sp)
             }
+        }
+        if (showPowerMetrics) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text("EST. ENGINE POWER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text(estimatedHorsepower?.let { "%.0f HP".format(java.util.Locale.US, it) } ?: "— HP",
+                        color = Gold, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Text("LIVE ACCELERATION", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text(accelerationMps2?.let { "%+.2f m/s²".format(java.util.Locale.US, it) } ?: "— m/s²",
+                        color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Text("GPS-BASED ESTIMATE • NOT ECU MEASUREMENT", color = Muted, fontSize = 8.sp, letterSpacing = 0.7.sp)
         }
         if (showStatus) {
             Text(status, color = Gold, fontSize = 9.sp, letterSpacing = 1.2.sp, maxLines = 1)
@@ -622,4 +657,41 @@ private fun TripHistoryCard(historyJson: String) {
             }
         }
     }
+}
+
+
+/**
+ * Estimates longitudinal acceleration from consecutive GPS speed samples.
+ * Rejects stale/implausible intervals and suppresses single-sample spikes.
+ */
+private fun estimateLongitudinalAcceleration(
+    previousSpeedKmh: Float?,
+    currentSpeedKmh: Float?,
+    elapsedSeconds: Float?
+): Float? {
+    if (previousSpeedKmh == null || currentSpeedKmh == null ||
+        elapsedSeconds == null || elapsedSeconds !in 0.4f..4.0f) return null
+    val raw = ((currentSpeedKmh - previousSpeedKmh) / 3.6f / elapsedSeconds)
+    if (!raw.isFinite() || kotlin.math.abs(raw) > 4.5f) return null
+    return raw.coerceIn(-3.5f, 3.5f)
+}
+
+/**
+ * Approximate crank horsepower for a standard Peugeot 405 XU7.
+ * Uses vehicle mass and road-load estimates; this is not an ECU/dyno reading.
+ */
+private fun estimatePeugeot405Horsepower(speedKmh: Float, accelerationMps2: Float?): Float? {
+    val acceleration = accelerationMps2 ?: return null
+    if (!speedKmh.isFinite() || speedKmh < 8f) return null
+    val speedMps = speedKmh / 3.6f
+    val massKg = 1200.0
+    val gravity = 9.81
+    val rollingResistance = 0.012 * massKg * gravity
+    val airDensity = 1.225
+    val dragArea = 0.68
+    val aerodynamicResistance = 0.5 * airDensity * dragArea * speedMps * speedMps
+    val tractiveForce = (massKg * acceleration + rollingResistance + aerodynamicResistance).coerceAtLeast(0.0)
+    val estimatedEngineWatts = (tractiveForce * speedMps) / 0.85
+    val horsepower = estimatedEngineWatts / 745.7
+    return horsepower.toFloat().coerceIn(0f, 100f)
 }
