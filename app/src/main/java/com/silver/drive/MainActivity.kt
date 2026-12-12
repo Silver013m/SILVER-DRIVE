@@ -71,14 +71,13 @@ fun SilverDriveApp() {
     var speedText by remember { mutableStateOf(prefs.getString("route_speed", "") ?: "") }
     var locationPermission by remember {
         mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         )
     }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
     var gpsRetryToken by remember { mutableIntStateOf(0) }
     val previousSpeedLocation = remember { mutableStateOf<Location?>(null) }
-    var gpsStatus by remember { mutableStateOf(if (locationPermission) "CHECKING LOCATION SERVICES" else "LOCATION PERMISSION REQUIRED") }
+    var gpsStatus by remember { mutableStateOf(if (locationPermission) "CHECKING LOCATION SERVICES" else "PRECISE LOCATION PERMISSION REQUIRED") }
     var tripActive by remember { mutableStateOf(prefs.getBoolean("trip_active", false)) }
     var tripDistanceMeters by remember { mutableStateOf(prefs.getFloat("trip_distance_m", 0f)) }
     var tripStartWallTime by remember { mutableStateOf(prefs.getLong("trip_start_wall", 0L)) }
@@ -124,8 +123,8 @@ fun SilverDriveApp() {
     val gpsLocationManager = remember { context.getSystemService(Context.LOCATION_SERVICE) as LocationManager }
     val nativeGpsListener = remember {
         LocationListener { fix ->
-            val fresh = System.currentTimeMillis() - fix.time in 0L..10_000L
-            val accurate = fix.hasAccuracy() && fix.accuracy <= 50f
+            val fresh = System.currentTimeMillis() - fix.time in 0L..20_000L
+            val accurate = fix.hasAccuracy() && fix.accuracy <= 100f
             if (fix.isFromMockProvider) {
                 liveSpeed = null
                 previousSpeedLocation.value = null
@@ -141,18 +140,17 @@ fun SilverDriveApp() {
                     elapsedSeconds = elapsedSeconds
                 )
                 previousSpeedLocation.value = fix
-                gpsStatus = if (liveSpeed != null) "GPS LIVE" else "CALCULATING GPS SPEED"
+                gpsStatus = if (liveSpeed != null) "GPS LIVE" else "GPS FIX RECEIVED - WAITING FOR SPEED"
             } else {
-                gpsStatus = "WAITING FOR ACCURATE GPS"
+                gpsStatus = "GPS FIX TOO OLD OR LOW ACCURACY"
             }
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        locationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        gpsStatus = if (locationPermission) "CHECKING LOCATION SERVICES" else "LOCATION PERMISSION DENIED"
+        locationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        gpsStatus = if (locationPermission) "CHECKING LOCATION SERVICES" else if (grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) "PRECISE LOCATION REQUIRED - SELECT ACCURATE" else "LOCATION PERMISSION DENIED"
     }
     LaunchedEffect(Unit) {
         if (!locationPermission) {
@@ -166,13 +164,13 @@ fun SilverDriveApp() {
         object : LocationCallback() {
             override fun onLocationAvailability(availability: com.google.android.gms.location.LocationAvailability) {
                 if (!availability.isLocationAvailable && liveSpeed == null) {
-                    gpsStatus = "SEARCHING FOR GPS SIGNAL"
+                    gpsStatus = "WAITING FOR GPS FIX"
                 }
             }
             override fun onLocationResult(result: LocationResult) {
                 val fix = result.lastLocation ?: return
-                val fresh = System.currentTimeMillis() - fix.time in 0L..10_000L
-                val accurate = fix.hasAccuracy() && fix.accuracy <= 50f
+                val fresh = System.currentTimeMillis() - fix.time in 0L..20_000L
+                val accurate = fix.hasAccuracy() && fix.accuracy <= 100f
                 if (fix.isFromMockProvider) {
                     liveSpeed = null
                     previousSpeedLocation.value = null
@@ -392,7 +390,7 @@ private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit
             Text(status, color = Gold, fontSize = 9.sp, letterSpacing = 1.5.sp)
             if (speedKmh == null) {
                 TextButton(onClick = onEnableGps) {
-                    Text(if (status == "LOCATION PERMISSION REQUIRED" || status == "LOCATION PERMISSION DENIED") "ENABLE GPS" else "RETRY GPS",
+                    Text(if (status.contains("PERMISSION")) "GRANT PRECISE LOCATION" else "RETRY GPS",
                         color = Gold, fontSize = 10.sp)
                 }
             }
