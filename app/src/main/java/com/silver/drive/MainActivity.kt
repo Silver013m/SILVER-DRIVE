@@ -73,6 +73,7 @@ fun SilverDriveApp() {
         )
     }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
+    val previousSpeedLocation = remember { mutableStateOf<Location?>(null) }
     var gpsStatus by remember { mutableStateOf(if (locationPermission) "CONNECTING TO GPS" else "LOCATION PERMISSION REQUIRED") }
     var tripActive by remember { mutableStateOf(prefs.getBoolean("trip_active", false)) }
     var tripDistanceMeters by remember { mutableStateOf(prefs.getFloat("trip_distance_m", 0f)) }
@@ -123,20 +124,40 @@ fun SilverDriveApp() {
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         gpsStatus = if (locationPermission) "CONNECTING TO GPS" else "LOCATION PERMISSION DENIED"
     }
+    LaunchedEffect(Unit) {
+        if (!locationPermission) {
+            permissionLauncher.launch(arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ))
+        }
+    }
     val locationCallback = remember {
         object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 val fix = result.lastLocation ?: return
-                val fresh = System.currentTimeMillis() - fix.time <= 10_000
-                val accurate = !fix.hasAccuracy() || fix.accuracy <= 50f
+                val fresh = System.currentTimeMillis() - fix.time in 0..10_000
+                val accurate = fix.hasAccuracy() && fix.accuracy <= 50f
                 if (fix.isFromMockProvider) {
                     liveSpeed = null
+                    previousSpeedLocation.value = null
                     gpsStatus = "MOCK LOCATION DETECTED"
                 } else if (fresh && accurate) {
-                    liveSpeed = if (fix.hasSpeed()) (fix.speed * 3.6f).coerceAtLeast(0f) else null
-                    gpsStatus = "GPS LIVE"
+                    val previous = previousSpeedLocation.value
+                    val elapsedSeconds = previous?.let {
+                        (fix.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000f
+                    }
+                    val distanceMeters = previous?.distanceTo(fix)
+                    liveSpeed = calculateSpeedKmh(
+                        reportedSpeedMps = if (fix.hasSpeed()) fix.speed else null,
+                        distanceMeters = distanceMeters,
+                        elapsedSeconds = elapsedSeconds
+                    )
+                    previousSpeedLocation.value = fix
+                    gpsStatus = if (liveSpeed != null) "GPS LIVE" else "CALCULATING GPS SPEED"
                 } else {
                     liveSpeed = null
+                    previousSpeedLocation.value = null
                     gpsStatus = "WAITING FOR ACCURATE GPS"
                 }
             }
@@ -188,8 +209,7 @@ fun SilverDriveApp() {
                         onEnableGps = {
                             permissionLauncher.launch(arrayOf(
                                 Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION,
-                                Manifest.permission.POST_NOTIFICATIONS
+                                Manifest.permission.ACCESS_COARSE_LOCATION
                             ))
                         })
                 }
@@ -209,7 +229,7 @@ fun SilverDriveApp() {
                     onStart = {
                         if (!locationPermission) {
                             tripNotice = "Grant location permission before starting a trip."
-                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
+                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         } else {
                             tripDistanceMeters = 0f
                             tripElapsedSeconds = 0L
