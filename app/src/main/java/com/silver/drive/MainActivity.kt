@@ -135,7 +135,7 @@ fun SilverDriveApp() {
     val nativeGpsListener = remember {
         LocationListener { fix ->
             val fresh = System.currentTimeMillis() - fix.time in 0L..20_000L
-            val accurate = fix.hasAccuracy() && fix.accuracy <= 100f
+            val accurate = fix.hasAccuracy() && fix.accuracy <= 35f
             if (fix.isFromMockProvider) {
                 liveSpeed = null
                 liveAcceleration = null
@@ -158,6 +158,10 @@ fun SilverDriveApp() {
                 previousSpeedLocation.value = fix
                 gpsStatus = if (liveSpeed != null) "GPS LIVE" else "GPS FIX RECEIVED - WAITING FOR SPEED"
             } else {
+                liveSpeed = null
+                liveAcceleration = null
+                estimatedHorsepower = null
+                previousSpeedLocation.value = null
                 gpsStatus = "GPS FIX TOO OLD OR LOW ACCURACY"
             }
         }
@@ -186,7 +190,7 @@ fun SilverDriveApp() {
             override fun onLocationResult(result: LocationResult) {
                 val fix = result.lastLocation ?: return
                 val fresh = System.currentTimeMillis() - fix.time in 0L..20_000L
-                val accurate = fix.hasAccuracy() && fix.accuracy <= 100f
+                val accurate = fix.hasAccuracy() && fix.accuracy <= 35f
                 if (fix.isFromMockProvider) {
                     liveSpeed = null
                     previousSpeedLocation.value = null
