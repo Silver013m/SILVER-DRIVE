@@ -14,6 +14,6 @@ enum class EcuModuleTarget {
 
     companion object {
         fun fromStoredValue(value: String?): EcuModuleTarget =
-            entries.firstOrNull { it.name == value } ?: UNKNOWN
+            values().firstOrNull { it.name == value } ?: UNKNOWN
     }
 }
