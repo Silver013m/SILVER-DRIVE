@@ -505,6 +505,9 @@ private fun ObdDiagnosticsCard() {
     val ecuPrefs = remember { context.getSharedPreferences("silver_drive_ecu", Context.MODE_PRIVATE) }
     var selectedEcuId by remember { mutableStateOf(ecuPrefs.getString("selected_ecu_profile", "GENERIC_OBD_II") ?: "GENERIC_OBD_II") }
     var showEcuPicker by remember { mutableStateOf(false) }
+    var ecuArchitecture by remember {
+        mutableStateOf(ecuPrefs.getString("ecu_architecture", "UNKNOWN") ?: "UNKNOWN")
+    }
     val selectedEcuProfile = remember(selectedEcuId) {
         PeugeotEcuProfileCatalog.profiles.firstOrNull { it.id == selectedEcuId }
             ?: PeugeotEcuProfileCatalog.genericObdOnlyProfile()
@@ -596,6 +599,37 @@ private fun ObdDiagnosticsCard() {
                     "Generic standard OBD-II only. ECU family not confirmed."
                 else
                     "Manual profile selection only • vendor-specific commands remain disabled until verified.",
+                color = Muted,
+                fontSize = 8.sp
+            )
+            Text("BI-FUEL ECU LAYOUT", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(
+                    "UNKNOWN" to "UNKNOWN",
+                    "SINGLE" to "INTEGRATED",
+                    "DUAL" to "TWO ECUs"
+                ).forEach { (value, label) ->
+                    val selected = ecuArchitecture == value
+                    TextButton(
+                        onClick = {
+                            ecuArchitecture = value
+                            ecuPrefs.edit().putString("ecu_architecture", value).apply()
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (selected) Gold else Muted
+                        )
+                    ) {
+                        Text(if (selected) "• $label" else label, fontSize = 8.sp)
+                    }
+                }
+            }
+            Text(
+                when (ecuArchitecture) {
+                    "SINGLE" -> "User-configured: integrated bi-fuel ECU. This does not prove the physical layout."
+                    "DUAL" -> "User-configured: separate ECUs. Each module may require its own supported connection and scan."
+                    else -> "Layout not confirmed. Keep UNKNOWN until checked from the vehicle wiring/ECU labels."
+                },
                 color = Muted,
                 fontSize = 8.sp
             )
