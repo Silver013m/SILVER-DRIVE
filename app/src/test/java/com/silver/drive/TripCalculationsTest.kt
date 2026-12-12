@@ -6,6 +6,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TripCalculationsTest {
+    @Test fun gpsSpeedUsesReportedValueAndFallsBackToDistance() {
+        assertEquals(36f, calculateSpeedKmh(10f, 20f, 2f)!!, 0.001f)
+        assertEquals(36f, calculateSpeedKmh(null, 20f, 2f)!!, 0.001f)
+        assertEquals(0f, calculateSpeedKmh(0f, 20f, 2f)!!, 0.001f)
+    }
+
+    @Test fun gpsSpeedRejectsInvalidFallbackMeasurements() {
+        assertNull(calculateSpeedKmh(null, 20f, 0f))
+        assertNull(calculateSpeedKmh(null, -1f, 2f))
+        assertNull(calculateSpeedKmh(null, 1000f, 1f))
+    }
+
     @Test fun parsesPersianAndArabicDigits() {
         assertEquals(123.5, parseLocalizedNumber("۱۲۳٫۵")!!, 0.0001)
         assertEquals(45.2, parseLocalizedNumber("٤٥,٢")!!, 0.0001)
