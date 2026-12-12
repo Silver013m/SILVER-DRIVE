@@ -106,7 +106,7 @@ class Obd2BluetoothClient(
         check(socket?.isConnected == true) { "OBD adapter is not connected" }
         val supported = supportedPids ?: emptySet()
         fun has(pid: Int) = supported.contains(pid)
-        fun bytes(pid: Int, count: Int = 1): IntArray? =
+        suspend fun bytes(pid: Int, count: Int = 1): IntArray? =
             if (has(pid)) safePid("01" + pid.toString(16).uppercase().padStart(2, '0'))
                 ?.takeIf { it.size >= count } else null
 
