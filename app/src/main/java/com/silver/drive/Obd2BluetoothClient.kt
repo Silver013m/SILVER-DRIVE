@@ -49,7 +49,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
 
     // ELM327 protocol numbers: automatic first, then common OBD-II CAN/K-line variants.
     // These are transport choices, not guaranteed Cruise-specific diagnostic definitions.
-    private val protocolCandidates = listOf("0", "6", "7", "8", "9", "5", "4", "3")
+    private val protocolCandidates = listOf("0", "6", "7", "8", "9", "5", "4", "3", "1", "2")
 
     @SuppressLint("MissingPermission")
     suspend fun connect(macAddress: String): String = withContext(Dispatchers.IO) {
@@ -131,24 +131,6 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
             base += 0x20
             val pid = base.toString(16).uppercase().padStart(2, '0')
             bytes = responseBytes(command("01$pid"), "41$pid", 8) ?: return result
-        }
-        return result
-    }
-
-    /** Continue querying supported-PID ranges after the initial 0100 probe. */
-    private suspend fun discoverSupportedPids(): Set<Int> {
-        val result = mutableSetOf<Int>()
-        var base = 0
-        repeat(8) {
-            val pid = base.toString(16).uppercase().padStart(2, '0')
-            val bytes = responseBytes(command("01$pid"), "41$pid", 8) ?: return result
-            for (offset in 0 until 32) {
-                val byteIndex = offset / 8
-                val bitIndex = 7 - (offset % 8)
-                if ((bytes[byteIndex] and (1 shl bitIndex)) != 0) result.add(base + offset + 1)
-            }
-            if ((bytes[3] and 0x01) == 0) return result
-            base += 0x20
         }
         return result
     }
