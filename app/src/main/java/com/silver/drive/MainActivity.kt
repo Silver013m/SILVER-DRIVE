@@ -156,11 +156,9 @@ fun SilverDriveApp() {
         onDispose { fusedClient.removeLocationUpdates(locationCallback) }
     }
 
-    val distance = distanceText.toDoubleOrNull()?.takeIf { it > 0.0 }
-    val averageSpeed = speedText.toDoubleOrNull()?.takeIf { it > 0.0 }
-    val etaMinutes = if (distance != null && averageSpeed != null) {
-        ((distance / averageSpeed) * 60.0).toInt().coerceAtLeast(1)
-    } else null
+    val distance = parseLocalizedNumber(distanceText)?.takeIf { it > 0.0 }
+    val averageSpeed = parseLocalizedNumber(speedText)?.takeIf { it > 0.0 }
+    val etaMinutes = estimateDurationMinutes(distance, averageSpeed)
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Night, surface = Panel, primary = Gold,
@@ -234,7 +232,7 @@ fun SilverDriveApp() {
                             .put("durationSeconds", tripElapsedSeconds)
                             .put("averageKmh", tripAverage.toDouble())
                         history.put(entry)
-                        savedTrips = history.toString()
+                        savedTrips = trimTripHistory(history, 50).toString()
                         prefs.edit().putString("trip_history_json", savedTrips)
                             .putString("last_trip_summary", summary)
                             .putBoolean("trip_active", false).remove("trip_start_wall").apply()
@@ -274,7 +272,7 @@ fun SilverDriveApp() {
                 Spacer(Modifier.height(16.dp))
                 Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("PREMIUM AUTOMOTIVE • v0.5.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                Text("PREMIUM AUTOMOTIVE • v0.6.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
         }
     }
@@ -290,7 +288,8 @@ private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit
             drawArc(Color(0xFF303840), 135f, 270f, false, topLeft,
                 androidx.compose.ui.geometry.Size(diameter, diameter),
                 style = Stroke(stroke, cap = StrokeCap.Round))
-            drawArc(Brush.sweepGradient(listOf(Gold, Silver, Gold)), 135f, 0f, false, topLeft,
+            val progress = ((speedKmh ?: 0f).coerceIn(0f, 240f) / 240f) * 270f
+            if (progress > 0f) drawArc(Brush.sweepGradient(listOf(Gold, Silver, Gold)), 135f, progress, false, topLeft,
                 androidx.compose.ui.geometry.Size(diameter, diameter),
                 style = Stroke(stroke, cap = StrokeCap.Round))
         }
