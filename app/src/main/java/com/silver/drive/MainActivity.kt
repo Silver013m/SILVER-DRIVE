@@ -1,6 +1,12 @@
 package com.silver.drive
 
 import android.content.Context
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.os.Build
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import android.content.Intent
 import android.os.Bundle
 import android.content.res.Configuration
@@ -364,6 +370,8 @@ fun SilverDriveApp() {
                         onConsumptionChange = { fuelConsumptionText = it; prefs.edit().putString("fuel_consumption", it).apply() },
                         distanceKm = tripKm.toDouble())
                     Spacer(Modifier.height(12.dp))
+                    ObdDiagnosticsCard()
+                    Spacer(Modifier.height(12.dp))
                     TripHistoryCard(savedTrips)
                     Spacer(Modifier.height(12.dp))
                     Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
@@ -449,6 +457,194 @@ private fun SpeedGauge(
         }
         if (showRetry && speedKmh == null) TextButton(onClick = onEnableGps, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
             Text(if (status == "LOCATION PERMISSION REQUIRED" || status == "LOCATION PERMISSION DENIED") "ENABLE GPS" else "RETRY GPS", color = Gold, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun ObdDiagnosticsCard() {
+    val context = LocalContext.current
+    val bluetoothManager = remember {
+        context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+    }
+    val adapter: BluetoothAdapter? = remember { bluetoothManager.adapter }
+    val client = remember(adapter) { adapter?.let { Obd2BluetoothClient(it) } }
+    val scope = rememberCoroutineScope()
+
+    var pairedDevices by remember { mutableStateOf<List<BluetoothDevice>>(emptyList()) }
+    var selectedAddress by remember { mutableStateOf<String?>(null) }
+    var connected by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("OBD NOT CONNECTED") }
+    var liveData by remember { mutableStateOf(Obd2BluetoothClient.LiveData()) }
+
+    fun bluetoothPermissionGranted(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun loadPairedDevices() {
+        if (adapter == null) {
+            status = "BLUETOOTH NOT AVAILABLE"
+            return
+        }
+        if (!bluetoothPermissionGranted()) {
+            status = "BLUETOOTH PERMISSION REQUIRED"
+            return
+        }
+        if (!adapter.isEnabled) {
+            status = "TURN ON BLUETOOTH"
+            pairedDevices = emptyList()
+            return
+        }
+        try {
+            pairedDevices = adapter.bondedDevices?.toList()?.sortedBy { it.name ?: it.address } ?: emptyList()
+            status = if (pairedDevices.isEmpty()) "PAIR YOUR ELM327 IN ANDROID SETTINGS" else "SELECT A PAIRED OBD ADAPTER"
+        } catch (_: SecurityException) {
+            status = "BLUETOOTH PERMISSION REQUIRED"
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) loadPairedDevices() else status = "BLUETOOTH PERMISSION DENIED"
+    }
+
+    LaunchedEffect(connected) {
+        while (connected) {
+            try {
+                liveData = client?.readLiveData() ?: Obd2BluetoothClient.LiveData()
+                status = "OBD LINK ACTIVE • LIVE DATA"
+            } catch (error: Exception) {
+                status = "OBD READ ERROR: ${error.message ?: "CONNECTION LOST"}"
+                connected = false
+                client?.disconnect()
+            }
+            if (connected) delay(1000L)
+        }
+    }
+
+    DisposableEffect(client) {
+        onDispose { client?.disconnect() }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Bluetooth, null, tint = Gold, modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("OBD-II / ECU DIAGNOSTICS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text(if (connected) "CONNECTED" else "OFFLINE",
+                    color = if (connected) Gold else Muted, fontSize = 9.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(status, color = Gold, fontSize = 9.sp)
+            Spacer(Modifier.height(10.dp))
+
+            if (!connected) {
+                OutlinedButton(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !bluetoothPermissionGranted()) {
+                            permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                        } else loadPairedDevices()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Icon(Icons.Default.Refresh, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("LOAD PAIRED BLUETOOTH DEVICES")
+                }
+
+                pairedDevices.forEach { device ->
+                    val address = try { device.address } catch (_: SecurityException) { "" }
+                    val label = try { device.name?.takeIf { it.isNotBlank() } ?: "Bluetooth device" }
+                        catch (_: SecurityException) { "Bluetooth device" }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label, color = Silver, fontSize = 11.sp)
+                            Text(address, color = Muted, fontSize = 9.sp)
+                        }
+                        TextButton(
+                            enabled = !busy && address.isNotBlank(),
+                            onClick = {
+                                selectedAddress = address
+                                scope.launch {
+                                    busy = true
+                                    status = "CONNECTING TO OBD ADAPTER…"
+                                    try {
+                                        val identity = client?.connect(address) ?: error("BLUETOOTH NOT AVAILABLE")
+                                        status = "ADAPTER: $identity • CHECKING ECU PIDS"
+                                        connected = true
+                                    } catch (error: Exception) {
+                                        client?.disconnect()
+                                        status = "CONNECTION FAILED: ${error.message ?: "UNKNOWN ERROR"}"
+                                    } finally { busy = false }
+                                }
+                            }
+                        ) { Text(if (busy && selectedAddress == address) "CONNECTING" else "CONNECT", color = Gold) }
+                    }
+                }
+            } else {
+                Button(
+                    onClick = {
+                        client?.disconnect()
+                        connected = false
+                        liveData = Obd2BluetoothClient.LiveData()
+                        status = "OBD DISCONNECTED"
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF713B35))
+                ) {
+                    Icon(Icons.Default.LinkOff, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("DISCONNECT")
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text("ECU DATA • UNSUPPORTED PIDS ARE LEFT BLANK", color = Muted, fontSize = 8.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ObdValueTile("ENGINE RPM", liveData.rpm?.toString() ?: "—", "rpm", Modifier.weight(1f))
+                ObdValueTile("COOLANT", liveData.coolantCelsius?.let { "$it°C" } ?: "—", "", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ObdValueTile("ECU SPEED", liveData.vehicleSpeedKmh?.let { "$it" } ?: "—", "km/h", Modifier.weight(1f))
+                ObdValueTile("ENGINE LOAD", liveData.engineLoadPercent?.let { "%.0f%%".format(java.util.Locale.US, it) } ?: "—", "", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ObdValueTile("INTAKE AIR", liveData.intakeAirTemperatureCelsius?.let { "$it°C" } ?: "—", "", Modifier.weight(1f))
+                ObdValueTile("GPS SPEED", "GPS ONLY", "not ECU", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("ELM327 Bluetooth Classic only. ECU support varies; CNG-specific values are not read by this generic PID screen.",
+                color = Muted, fontSize = 8.sp)
+        }
+    }
+}
+
+@Composable
+private fun ObdValueTile(title: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    Column(modifier.background(Color(0xFF0D1116), RoundedCornerShape(10.dp)).padding(10.dp)) {
+        Text(title, color = Muted, fontSize = 8.sp, letterSpacing = 0.6.sp)
+        Spacer(Modifier.height(5.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = Silver, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            if (unit.isNotBlank()) {
+                Spacer(Modifier.width(3.dp))
+                Text(unit, color = Gold, fontSize = 8.sp)
+            }
         }
     }
 }
