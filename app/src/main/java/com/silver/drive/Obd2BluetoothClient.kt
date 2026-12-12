@@ -30,8 +30,8 @@ class Obd2BluetoothClient(
         val rpm: Int? = null,
         val coolantCelsius: Int? = null,
         val vehicleSpeedKmh: Int? = null,
-        val throttlePercent: Float? = null,
-        val engineLoadPercent: Float? = null
+        val engineLoadPercent: Float? = null,
+        val intakeAirTemperatureCelsius: Int? = null
     )
 
     @Volatile private var socket: BluetoothSocket? = null
@@ -63,15 +63,15 @@ class Obd2BluetoothClient(
         val rpmBytes = pid("010C")
         val coolantBytes = pid("0105")
         val speedBytes = pid("010D")
-        val throttleBytes = pid("0111")
         val loadBytes = pid("0104")
+        val intakeAirBytes = pid("010F")
 
         LiveData(
             rpm = rpmBytes?.takeIf { it.size >= 2 }?.let { (it[0] * 256 + it[1]) / 4 },
             coolantCelsius = coolantBytes?.firstOrNull()?.minus(40),
             vehicleSpeedKmh = speedBytes?.firstOrNull(),
-            throttlePercent = throttleBytes?.firstOrNull()?.let { it * 100f / 255f },
-            engineLoadPercent = loadBytes?.firstOrNull()?.let { it * 100f / 255f }
+            engineLoadPercent = loadBytes?.firstOrNull()?.let { it * 100f / 255f },
+            intakeAirTemperatureCelsius = intakeAirBytes?.firstOrNull()?.minus(40)
         )
     }
 
@@ -87,8 +87,8 @@ class Obd2BluetoothClient(
             "010C" -> "410C"
             "0105" -> "4105"
             "010D" -> "410D"
-            "0111" -> "4111"
             "0104" -> "4104"
+            "010F" -> "410F"
             else -> return null
         }
         val start = hex.indexOf(marker)
