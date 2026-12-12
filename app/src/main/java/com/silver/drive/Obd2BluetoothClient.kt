@@ -41,7 +41,15 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
     @Volatile private var supportedPids: Set<Int> = emptySet()
     @Volatile var protocolDescription: String = "Not connected"
         private set
+    @Volatile var detectedProtocolCode: String = ""
+        private set
+    @Volatile var adapterIdentity: String = ""
+        private set
     val supportedPidCount: Int get() = supportedPids.size
+
+    // ELM327 protocol numbers: automatic first, then common OBD-II CAN/K-line variants.
+    // These are transport choices, not guaranteed Cruise-specific diagnostic definitions.
+    private val protocolCandidates = listOf("0", "6", "7", "8", "9", "5", "4", "3")
 
     @SuppressLint("MissingPermission")
     suspend fun connect(macAddress: String): String = withContext(Dispatchers.IO) {
@@ -61,15 +69,40 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
             command("ATL0")
             command("ATS0")
             command("ATH0")
-            command("ATAT1")
-            command("ATSP0") // automatic protocol detection
-            val identity = command("ATI").trim()
-            protocolDescription = command("ATDP").trim().ifBlank { "Protocol auto" }
-            supportedPids = discoverSupportedPids()
-            if (supportedPids.isEmpty()) {
-                throw IllegalStateException("Adapter connected, but ECU did not report standard OBD-II PIDs")
+            command("ATAT2")
+            command("ATCAF1")
+            command("ATCFC1")
+            adapterIdentity = command("ATI").trim().ifBlank { "ELM327-compatible adapter" }
+
+            // First let the adapter negotiate. If that fails, try common CAN and K-line
+            // OBD-II transports explicitly. Unsupported modes are skipped safely.
+            var detected = false
+            for (candidate in protocolCandidates) {
+                try {
+                    command("ATSP$candidate")
+                    delay(250)
+                    val probe = command("0100")
+                    val pids = responseBytes(probe, "4100", 8)
+                    if (pids != null) {
+                        supportedPids = decodeSupportedPids(pids)
+                        detectedProtocolCode = command("ATDPN").trim().removePrefix("A")
+                        protocolDescription = command("ATDP").trim().ifBlank {
+                            "OBD-II protocol $candidate"
+                        }
+                        detected = true
+                        break
+                    }
+                } catch (_: Exception) {
+                    // Continue to the next standards-based transport candidate.
+                }
             }
-            "${identity.ifBlank { "ELM327" }} • ${protocolDescription}"
+            if (!detected || supportedPids.isEmpty()) {
+                throw IllegalStateException(
+                    "No standard OBD-II response. ECU may need a Cruise-specific profile, " +
+                        "a compatible adapter, or a different diagnostic interface."
+                )
+            }
+            "${adapterIdentity} • ${protocolDescription}"
         } catch (error: Exception) {
             try { connected.close() } catch (_: Exception) { }
             socket = null
@@ -81,7 +114,28 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
         }
     }
 
-    /** Read the Mode 01 PID support bitmaps. */
+    /** Decode a standard Mode 01 supported-PID bitmap. */
+    private suspend fun decodeSupportedPids(firstBitmap: IntArray): Set<Int> {
+        val result = mutableSetOf<Int>()
+        var base = 0
+        var bytes = firstBitmap
+        repeat(8) {
+            for (offset in 0 until 32) {
+                val byteIndex = offset / 8
+                val bitIndex = 7 - (offset % 8)
+                if ((bytes[byteIndex] and (1 shl bitIndex)) != 0) {
+                    result.add(base + offset + 1)
+                }
+            }
+            if ((bytes[3] and 0x01) == 0) return result
+            base += 0x20
+            val pid = base.toString(16).uppercase().padStart(2, '0')
+            bytes = responseBytes(command("01$pid"), "41$pid", 8) ?: return result
+        }
+        return result
+    }
+
+    /** Continue querying supported-PID ranges after the initial 0100 probe. */
     private suspend fun discoverSupportedPids(): Set<Int> {
         val result = mutableSetOf<Int>()
         var base = 0
@@ -243,5 +297,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
         output = null
         supportedPids = emptySet()
         protocolDescription = "Not connected"
+        detectedProtocolCode = ""
+        adapterIdentity = ""
     }
 }
