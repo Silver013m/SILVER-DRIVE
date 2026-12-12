@@ -508,6 +508,9 @@ private fun ObdDiagnosticsCard() {
     var ecuArchitecture by remember {
         mutableStateOf(ecuPrefs.getString("ecu_architecture", "UNKNOWN") ?: "UNKNOWN")
     }
+    var ecuLabelText by remember {
+        mutableStateOf(ecuPrefs.getString("ecu_label_text", "") ?: "")
+    }
     val selectedEcuProfile = remember(selectedEcuId) {
         PeugeotEcuProfileCatalog.profiles.firstOrNull { it.id == selectedEcuId }
             ?: PeugeotEcuProfileCatalog.genericObdOnlyProfile()
@@ -631,6 +634,38 @@ private fun ObdDiagnosticsCard() {
                     else -> "Layout not confirmed. Keep UNKNOWN until checked from the vehicle wiring/ECU labels."
                 },
                 color = Muted,
+                fontSize = 8.sp
+            )
+            OutlinedTextField(
+                value = ecuLabelText,
+                onValueChange = {
+                    ecuLabelText = it
+                    ecuPrefs.edit().putString("ecu_label_text", it).apply()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("ECU LABEL TEXT (OPTIONAL)") },
+                placeholder = { Text("e.g. SIM2K-48VR") },
+                singleLine = true,
+                enabled = !busy,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Silver,
+                    unfocusedTextColor = Silver,
+                    focusedBorderColor = Gold,
+                    unfocusedBorderColor = Muted
+                )
+            )
+            val labelMatch = remember(ecuLabelText) {
+                PeugeotEcuProfileCatalog.identifyFromReportedName(ecuLabelText)
+            }
+            val labelMatchesSelection = labelMatch?.id == selectedEcuId
+            Text(
+                when {
+                    ecuLabelText.isBlank() -> "Optional: enter the model text exactly as printed on the ECU label."
+                    labelMatchesSelection -> "TEXT MATCH: ${labelMatch?.displayName}. User-entered text only; inspect the physical label to confirm."
+                    labelMatch != null -> "LABEL TEXT MATCHES ${labelMatch.displayName}, NOT THE SELECTED PROFILE."
+                    else -> "No known ECU family matched this text. Keep generic OBD-II unless the label is confirmed."
+                },
+                color = if (labelMatchesSelection) Gold else Muted,
                 fontSize = 8.sp
             )
             if (showEcuPicker) {
