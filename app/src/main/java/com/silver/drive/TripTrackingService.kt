@@ -55,7 +55,7 @@ class TripTrackingService : Service() {
             if (speed != null) prefs.edit().putFloat("live_speed_kmh", speed).apply()
             if (previous != null && segment != null) {
                 val impliedSpeed = if (elapsedSeconds > 0f) segment / elapsedSeconds else Float.MAX_VALUE
-                if (segment in 2f..1000f && impliedSpeed <= 55f) {
+                if (segment != null && segment in 2f..1000f && impliedSpeed <= 55f) {
                     totalDistanceMeters += segment
                     prefs.edit().putFloat("trip_distance_m", totalDistanceMeters).apply()
                 }
