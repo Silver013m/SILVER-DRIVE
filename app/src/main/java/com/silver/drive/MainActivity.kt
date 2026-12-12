@@ -74,6 +74,7 @@ fun SilverDriveApp() {
         )
     }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
+    var gpsRetryToken by remember { mutableIntStateOf(0) }
     val previousSpeedLocation = remember { mutableStateOf<Location?>(null) }
     var gpsStatus by remember { mutableStateOf(if (locationPermission) "CHECKING LOCATION SERVICES" else "LOCATION PERMISSION REQUIRED") }
     var tripActive by remember { mutableStateOf(prefs.getBoolean("trip_active", false)) }
@@ -169,7 +170,9 @@ fun SilverDriveApp() {
             }
         }
     }
-    DisposableEffect(locationPermission) {
+    DisposableEffect(locationPermission, gpsRetryToken) {
+        liveSpeed = null
+        previousSpeedLocation.value = null
         if (locationPermission) {
             val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
             if (!LocationManagerCompat.isLocationEnabled(locationManager)) {
@@ -227,10 +230,14 @@ fun SilverDriveApp() {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                     SpeedGauge(speedKmh = liveSpeed, status = gpsStatus,
                         onEnableGps = {
-                            permissionLauncher.launch(arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            ))
+                            if (locationPermission) {
+                                gpsRetryToken++
+                            } else {
+                                permissionLauncher.launch(arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                ))
+                            }
                         })
                 }
                 val tripKm = tripDistanceMeters / 1000f
