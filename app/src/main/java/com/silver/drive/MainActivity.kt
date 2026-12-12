@@ -512,7 +512,9 @@ private fun ObdDiagnosticsCard() {
         mutableStateOf(ecuPrefs.getString("ecu_label_text", "") ?: "")
     }
     var ecuModuleTarget by remember {
-        mutableStateOf(ecuPrefs.getString("ecu_module_target", "UNKNOWN") ?: "UNKNOWN")
+        mutableStateOf(
+            EcuModuleTarget.fromStoredValue(ecuPrefs.getString("ecu_module_target", null))
+        )
     }
     val selectedEcuProfile = remember(selectedEcuId) {
         PeugeotEcuProfileCatalog.profiles.firstOrNull { it.id == selectedEcuId }
@@ -633,15 +635,15 @@ private fun ObdDiagnosticsCard() {
             Text("DIAGNOSTIC MODULE TARGET", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(
-                    "UNKNOWN" to "UNSPECIFIED",
-                    "PETROL" to "PETROL ECU",
-                    "GAS" to "GAS ECU"
+                    EcuModuleTarget.UNKNOWN to "UNSPECIFIED",
+                    EcuModuleTarget.PETROL to "PETROL ECU",
+                    EcuModuleTarget.GAS to "GAS ECU"
                 ).forEach { (value, label) ->
                     val selected = ecuModuleTarget == value
                     TextButton(
                         onClick = {
                             ecuModuleTarget = value
-                            ecuPrefs.edit().putString("ecu_module_target", value).apply()
+                            ecuPrefs.edit().putString("ecu_module_target", value.name).apply()
                         },
                         modifier = Modifier.weight(1f),
                         enabled = !busy,
@@ -655,9 +657,9 @@ private fun ObdDiagnosticsCard() {
             }
             Text(
                 when (ecuModuleTarget) {
-                    "PETROL" -> "Selected target: petrol ECU. This is a user label; the current OBD link is not routed to a separate module."
-                    "GAS" -> "Selected target: gas ECU. This is a user label; separate access depends on vehicle wiring and adapter support."
-                    else -> "Module not selected. No petrol/gas ECU routing is assumed."
+                    EcuModuleTarget.PETROL -> "Selected target: petrol ECU. This is a user label; the current OBD link is not routed to a separate module."
+                    EcuModuleTarget.GAS -> "Selected target: gas ECU. This is a user label; separate access depends on vehicle wiring and adapter support."
+                    EcuModuleTarget.UNKNOWN -> "Module not selected. No petrol/gas ECU routing is assumed."
                 },
                 color = Muted,
                 fontSize = 8.sp
