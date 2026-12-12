@@ -440,8 +440,7 @@ private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.I
 
 @Composable
 private fun CompassCard(headingDegrees: Float?) {
-    val heading = headingDegrees?.let { ((it + 22.5f) / 45f).toInt() % 8 }
-    val directions = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    val direction = headingDegrees?.let(::compassDirection)
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -449,7 +448,7 @@ private fun CompassCard(headingDegrees: Float?) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("LIVE COMPASS", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                Text(if (headingDegrees == null) "SENSOR UNAVAILABLE" else directions[heading!!],
+                Text(if (direction == null) "SENSOR UNAVAILABLE" else direction,
                     color = Silver, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(headingDegrees?.let { "${it.toInt()}°" } ?: "—°", color = Gold, fontSize = 20.sp)
@@ -463,8 +462,8 @@ private fun FuelCostCard(
     onPriceChange: (String) -> Unit, onConsumptionChange: (String) -> Unit,
     distanceKm: Double
 ) {
-    val price = priceText.toDoubleOrNull()?.takeIf { it >= 0.0 }
-    val consumption = consumptionText.toDoubleOrNull()?.takeIf { it > 0.0 }
+    val price = parseLocalizedNumber(priceText)?.takeIf { it >= 0.0 }
+    val consumption = parseLocalizedNumber(consumptionText)?.takeIf { it > 0.0 }
     val litres = if (consumption != null) distanceKm * consumption / 100.0 else null
     val cost = if (price != null && litres != null) price * litres else null
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
