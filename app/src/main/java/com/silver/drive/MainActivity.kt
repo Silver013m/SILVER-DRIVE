@@ -254,6 +254,22 @@ fun SilverDriveApp() {
         onBackground = Silver, onSurface = Silver
     )) {
         Surface(Modifier.fillMaxSize(), color = Night) {
+            if (isLandscape) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SpeedGauge(
+                        speedKmh = liveSpeed,
+                        status = gpsStatus,
+                        onEnableGps = {
+                            if (locationPermission) gpsRetryToken++ else permissionLauncher.launch(
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                            )
+                        },
+                        showStatus = false,
+                        showRetry = false,
+                        gaugeHeight = 280.dp
+                    )
+                }
+            } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = if (isLandscape) 14.dp else 20.dp, vertical = if (isLandscape) 10.dp else 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
@@ -342,15 +358,23 @@ fun SilverDriveApp() {
                     Column(Modifier.fillMaxWidth(), content = details)
                 }
             }
+            }
         }
     }
 }
 
 @Composable
-private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit) {
+private fun SpeedGauge(
+    speedKmh: Float?,
+    status: String,
+    onEnableGps: () -> Unit,
+    showStatus: Boolean = true,
+    showRetry: Boolean = true,
+    gaugeHeight: androidx.compose.ui.unit.Dp = 190.dp
+) {
     val shownSpeed = speedKmh?.coerceIn(0f, 220f) ?: 0f
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(gaugeHeight), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height * 0.78f
@@ -378,8 +402,10 @@ private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit
                 Text("km/h", color = Gold, fontSize = 10.sp, letterSpacing = 1.5.sp)
             }
         }
-        Text(status, color = Gold, fontSize = 9.sp, letterSpacing = 1.2.sp, maxLines = 1)
-        if (speedKmh == null) TextButton(onClick = onEnableGps, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+        if (showStatus) {
+            Text(status, color = Gold, fontSize = 9.sp, letterSpacing = 1.2.sp, maxLines = 1)
+        }
+        if (showRetry && speedKmh == null) TextButton(onClick = onEnableGps, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
             Text(if (status == "LOCATION PERMISSION REQUIRED" || status == "LOCATION PERMISSION DENIED") "ENABLE GPS" else "RETRY GPS", color = Gold, fontSize = 9.sp)
         }
     }
