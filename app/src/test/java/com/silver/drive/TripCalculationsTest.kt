@@ -24,7 +24,7 @@ class TripCalculationsTest {
     }
 
     @Test fun fuelCostUsesDistanceAndConsumption() {
-        assertEquals(15.0, estimateFuelCost(100.0, 7.5, 20.0)!!, 0.0001)
+        assertEquals(150.0, estimateFuelCost(100.0, 7.5, 20.0)!!, 0.0001)
         assertNull(estimateFuelCost(-1.0, 7.5, 20.0))
     }
 
