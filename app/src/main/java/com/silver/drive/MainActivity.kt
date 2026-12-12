@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
+import androidx.core.location.LocationManagerCompat
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -74,7 +75,7 @@ fun SilverDriveApp() {
     }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
     val previousSpeedLocation = remember { mutableStateOf<Location?>(null) }
-    var gpsStatus by remember { mutableStateOf(if (locationPermission) "CONNECTING TO GPS" else "LOCATION PERMISSION REQUIRED") }
+    var gpsStatus by remember { mutableStateOf(if (locationPermission) "CHECKING LOCATION SERVICES" else "LOCATION PERMISSION REQUIRED") }
     var tripActive by remember { mutableStateOf(prefs.getBoolean("trip_active", false)) }
     var tripDistanceMeters by remember { mutableStateOf(prefs.getFloat("trip_distance_m", 0f)) }
     var tripStartWallTime by remember { mutableStateOf(prefs.getLong("trip_start_wall", 0L)) }
@@ -122,7 +123,7 @@ fun SilverDriveApp() {
     ) { grants ->
         locationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        gpsStatus = if (locationPermission) "CONNECTING TO GPS" else "LOCATION PERMISSION DENIED"
+        gpsStatus = if (locationPermission) "CHECKING LOCATION SERVICES" else "LOCATION PERMISSION DENIED"
     }
     LaunchedEffect(Unit) {
         if (!locationPermission) {
@@ -134,6 +135,11 @@ fun SilverDriveApp() {
     }
     val locationCallback = remember {
         object : LocationCallback() {
+            override fun onLocationAvailability(availability: com.google.android.gms.location.LocationAvailability) {
+                if (!availability.isLocationAvailable && liveSpeed == null) {
+                    gpsStatus = "SEARCHING FOR GPS SIGNAL"
+                }
+            }
             override fun onLocationResult(result: LocationResult) {
                 val fix = result.lastLocation ?: return
                 val fresh = System.currentTimeMillis() - fix.time in 0L..10_000L
@@ -165,13 +171,27 @@ fun SilverDriveApp() {
     }
     DisposableEffect(locationPermission) {
         if (locationPermission) {
-            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
-                .setMinUpdateIntervalMillis(1000L)
-                .build()
-            try {
-                fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
-            } catch (_: SecurityException) {
-                gpsStatus = "LOCATION PERMISSION REQUIRED"
+            val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+            if (!LocationManagerCompat.isLocationEnabled(locationManager)) {
+                gpsStatus = "TURN ON PHONE LOCATION"
+            } else {
+                gpsStatus = "SEARCHING FOR GPS SIGNAL"
+                val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+                    .setMinUpdateIntervalMillis(750L)
+                    .setMinUpdateDistanceMeters(0f)
+                    .build()
+                try {
+                    fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+                        .addOnFailureListener { error ->
+                            gpsStatus = when (error) {
+                                is SecurityException -> "LOCATION PERMISSION REQUIRED"
+                                else -> "GPS REQUEST FAILED: ${error.javaClass.simpleName}"
+                            }
+                            liveSpeed = null
+                        }
+                } catch (_: SecurityException) {
+                    gpsStatus = "LOCATION PERMISSION REQUIRED"
+                }
             }
         }
         onDispose { fusedClient.removeLocationUpdates(locationCallback) }
