@@ -42,11 +42,18 @@ class TripTrackingService : Service() {
                 previousLocation = null
                 return
             }
-            if (fix.hasSpeed()) prefs.edit().putFloat("live_speed_kmh", fix.speed * 3.6f).apply()
             val previous = previousLocation
-            if (previous != null) {
-                val segment = previous.distanceTo(fix)
-                val elapsedSeconds = (fix.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000_000f
+            val elapsedSeconds = previous?.let {
+                (fix.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000_000f
+            }
+            val segment = previous?.distanceTo(fix)
+            val speed = calculateSpeedKmh(
+                reportedSpeedMps = if (fix.hasSpeed()) fix.speed else null,
+                distanceMeters = segment,
+                elapsedSeconds = elapsedSeconds
+            )
+            if (speed != null) prefs.edit().putFloat("live_speed_kmh", speed).apply()
+            if (previous != null && segment != null) {
                 val impliedSpeed = if (elapsedSeconds > 0f) segment / elapsedSeconds else Float.MAX_VALUE
                 if (segment in 2f..1000f && impliedSpeed <= 55f) {
                     totalDistanceMeters += segment
