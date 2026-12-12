@@ -628,6 +628,21 @@ private fun ObdDiagnosticsCard() {
                 ObdValueTile("GPS SPEED", "GPS ONLY", "not ECU", Modifier.weight(1f))
             }
             Spacer(Modifier.height(7.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ObdValueTile("MANIFOLD PRESSURE", liveData.intakeManifoldPressureKpa?.let { "$it" } ?: "—", "kPa", Modifier.weight(1f))
+                ObdValueTile("AIR FLOW", liveData.massAirFlowGramsPerSecond?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—", "g/s", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ObdValueTile("ECU VOLTAGE", liveData.controlModuleVoltage?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—", "V", Modifier.weight(1f))
+                ObdValueTile("TIMING ADVANCE", liveData.timingAdvanceDegrees?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—", "deg", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ObdValueTile("ENGINE RUNTIME", liveData.engineRuntimeSeconds?.let { formatClock(it.toLong()) } ?: "—", "", Modifier.weight(1f))
+                ObdValueTile("GPS SPEED", "GPS ONLY", "not ECU", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(7.dp))
             Text("ELM327 Bluetooth Classic only. ECU support varies; CNG-specific values are not read by this generic PID screen.",
                 color = Muted, fontSize = 8.sp)
         }
