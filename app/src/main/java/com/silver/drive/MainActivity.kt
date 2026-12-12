@@ -465,7 +465,7 @@ private fun FuelCostCard(
     val price = parseLocalizedNumber(priceText)?.takeIf { it >= 0.0 }
     val consumption = parseLocalizedNumber(consumptionText)?.takeIf { it > 0.0 }
     val litres = if (consumption != null) distanceKm * consumption / 100.0 else null
-    val cost = if (price != null && litres != null) price * litres else null
+    val cost = if (price != null && consumption != null) estimateFuelCost(distanceKm, consumption, price) else null
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp)) {
