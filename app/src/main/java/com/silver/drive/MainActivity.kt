@@ -156,11 +156,9 @@ fun SilverDriveApp() {
         onDispose { fusedClient.removeLocationUpdates(locationCallback) }
     }
 
-    val distance = distanceText.toDoubleOrNull()?.takeIf { it > 0.0 }
-    val averageSpeed = speedText.toDoubleOrNull()?.takeIf { it > 0.0 }
-    val etaMinutes = if (distance != null && averageSpeed != null) {
-        ((distance / averageSpeed) * 60.0).toInt().coerceAtLeast(1)
-    } else null
+    val distance = parseLocalizedNumber(distanceText)?.takeIf { it > 0.0 }
+    val averageSpeed = parseLocalizedNumber(speedText)?.takeIf { it > 0.0 }
+    val etaMinutes = estimateDurationMinutes(distance, averageSpeed)
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Night, surface = Panel, primary = Gold,
@@ -234,7 +232,7 @@ fun SilverDriveApp() {
                             .put("durationSeconds", tripElapsedSeconds)
                             .put("averageKmh", tripAverage.toDouble())
                         history.put(entry)
-                        savedTrips = history.toString()
+                        savedTrips = trimTripHistory(history, 50).toString()
                         prefs.edit().putString("trip_history_json", savedTrips)
                             .putString("last_trip_summary", summary)
                             .putBoolean("trip_active", false).remove("trip_start_wall").apply()
@@ -274,7 +272,7 @@ fun SilverDriveApp() {
                 Spacer(Modifier.height(16.dp))
                 Text("GPS: $gpsStatus", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("PREMIUM AUTOMOTIVE • v0.5.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                Text("PREMIUM AUTOMOTIVE • v0.6.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
             }
         }
     }
@@ -290,7 +288,8 @@ private fun SpeedGauge(speedKmh: Float?, status: String, onEnableGps: () -> Unit
             drawArc(Color(0xFF303840), 135f, 270f, false, topLeft,
                 androidx.compose.ui.geometry.Size(diameter, diameter),
                 style = Stroke(stroke, cap = StrokeCap.Round))
-            drawArc(Brush.sweepGradient(listOf(Gold, Silver, Gold)), 135f, 0f, false, topLeft,
+            val progress = ((speedKmh ?: 0f).coerceIn(0f, 240f) / 240f) * 270f
+            if (progress > 0f) drawArc(Brush.sweepGradient(listOf(Gold, Silver, Gold)), 135f, progress, false, topLeft,
                 androidx.compose.ui.geometry.Size(diameter, diameter),
                 style = Stroke(stroke, cap = StrokeCap.Round))
         }
@@ -441,8 +440,7 @@ private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.I
 
 @Composable
 private fun CompassCard(headingDegrees: Float?) {
-    val heading = headingDegrees?.let { ((it + 22.5f) / 45f).toInt() % 8 }
-    val directions = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    val direction = headingDegrees?.let(::compassDirection)
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -450,7 +448,7 @@ private fun CompassCard(headingDegrees: Float?) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("LIVE COMPASS", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                Text(if (headingDegrees == null) "SENSOR UNAVAILABLE" else directions[heading!!],
+                Text(if (direction == null) "SENSOR UNAVAILABLE" else direction,
                     color = Silver, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(headingDegrees?.let { "${it.toInt()}°" } ?: "—°", color = Gold, fontSize = 20.sp)
@@ -464,10 +462,10 @@ private fun FuelCostCard(
     onPriceChange: (String) -> Unit, onConsumptionChange: (String) -> Unit,
     distanceKm: Double
 ) {
-    val price = priceText.toDoubleOrNull()?.takeIf { it >= 0.0 }
-    val consumption = consumptionText.toDoubleOrNull()?.takeIf { it > 0.0 }
+    val price = parseLocalizedNumber(priceText)?.takeIf { it >= 0.0 }
+    val consumption = parseLocalizedNumber(consumptionText)?.takeIf { it > 0.0 }
     val litres = if (consumption != null) distanceKm * consumption / 100.0 else null
-    val cost = if (price != null && litres != null) price * litres else null
+    val cost = if (price != null && consumption != null) estimateFuelCost(distanceKm, consumption, price) else null
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp)) {
