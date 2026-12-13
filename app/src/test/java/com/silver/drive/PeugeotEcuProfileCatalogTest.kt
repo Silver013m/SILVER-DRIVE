@@ -25,6 +25,11 @@ class PeugeotEcuProfileCatalogTest {
         assertFalse(profile?.manufacturerSpecificDiagnosticsAllowed ?: true)
     }
 
+    @Test fun doesNotIdentifyBareAmbiguousCcxLabel() {
+        assertNull(PeugeotEcuProfileCatalog.identifyFromReportedName("CCX"))
+        assertNull(PeugeotEcuProfileCatalog.identifyFromReportedName("CCX ECU"))
+    }
+
     @Test fun doesNotGuessFromVehicleOrProtocolText() {
         assertNull(PeugeotEcuProfileCatalog.identifyFromReportedName("Peugeot 405 XU7 CAN"))
         assertNull(PeugeotEcuProfileCatalog.identifyFromReportedName("ELM327 v1.5 protocol 6"))
