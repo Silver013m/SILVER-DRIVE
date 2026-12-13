@@ -18,6 +18,13 @@ class PeugeotEcuProfileCatalogTest {
         )
     }
 
+    @Test fun identifiesCrouseCcxThreeConnectorCandidate() {
+        val profile = PeugeotEcuProfileCatalog.identifyFromReportedName("CROUSE Siemens CCX ECU")
+        assertEquals("CROUSE_CCX_3PLUG", profile?.id)
+        assertEquals(3, profile?.connectorCount)
+        assertFalse(profile?.manufacturerSpecificDiagnosticsAllowed ?: true)
+    }
+
     @Test fun doesNotGuessFromVehicleOrProtocolText() {
         assertNull(PeugeotEcuProfileCatalog.identifyFromReportedName("Peugeot 405 XU7 CAN"))
         assertNull(PeugeotEcuProfileCatalog.identifyFromReportedName("ELM327 v1.5 protocol 6"))
