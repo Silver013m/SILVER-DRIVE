@@ -44,7 +44,9 @@ object PeugeotEcuProfileCatalog {
         PeugeotEcuProfile(
             id = "CROUSE_CCX_3PLUG",
             displayName = "Crouse CCX / Siemens • 3 connectors",
-            aliases = setOf("CROUSE CCX", "CCX"),
+            // Deliberately avoid the bare alias "CCX": it is too ambiguous to
+            // distinguish this three-connector candidate from other CCX variants.
+            aliases = setOf("CROUSE CCX", "SIEMENS CCX"),
             vehicleNotes = "Commercial listing identifies a Crouse-branded Siemens CCX ECU for Peugeot 405 XU7 bi-fuel with 3 connectors. Confirm the physical label and part number before selecting.",
             connectorCount = 3
         ),
