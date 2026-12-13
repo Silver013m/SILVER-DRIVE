@@ -64,6 +64,23 @@ private val Silver = Color(0xFFD8DEE5)
 private val Gold = Color(0xFFD6AE58)
 private val Muted = Color(0xFF87919C)
 
+private fun gpsStatusLabel(status: String): String = when {
+    status == "GPS LIVE" -> "GPS LIVE"
+    status.contains("PERMISSION", ignoreCase = true) || status.contains("DENIED", ignoreCase = true) -> "GPS PERMISSION"
+    status.contains("TURN ON PHONE LOCATION", ignoreCase = true) || status.contains("PROVIDER DISABLED", ignoreCase = true) -> "GPS OFF"
+    status.contains("MOCK", ignoreCase = true) -> "GPS INVALID"
+    status.contains("ACCURACY", ignoreCase = true) || status.contains("TOO OLD", ignoreCase = true) -> "GPS WEAK FIX"
+    status.contains("ERROR", ignoreCase = true) || status.contains("FAILED", ignoreCase = true) -> "GPS ERROR"
+    status.contains("WAITING", ignoreCase = true) || status.contains("SEARCHING", ignoreCase = true) || status.contains("CHECKING", ignoreCase = true) || status.contains("CALCULATING", ignoreCase = true) -> "GPS SEARCHING"
+    else -> "GPS STANDBY"
+}
+
+private fun gpsStatusColor(status: String): Color = when (gpsStatusLabel(status)) {
+    "GPS LIVE" -> Color(0xFF63C98B)
+    "GPS SEARCHING", "GPS STANDBY" -> Gold
+    else -> Color(0xFFE07868)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -323,17 +340,15 @@ fun SilverDriveApp() {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(6.dp).background(
-                                    if (gpsStatus == "GPS LIVE") Color(0xFF63C98B) else Gold,
-                                    RoundedCornerShape(50)
-                                ))
+                                val indicatorColor = gpsStatusColor(gpsStatus)
+                                Box(Modifier.size(6.dp).background(indicatorColor, RoundedCornerShape(50)))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    if (gpsStatus == "GPS LIVE") "GPS LIVE" else "GPS READY",
-                                    color = if (gpsStatus == "GPS LIVE") Color(0xFF63C98B) else Muted,
+                                    gpsStatusLabel(gpsStatus),
+                                    color = indicatorColor,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp
+                                    letterSpacing = 0.5.sp
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
@@ -622,8 +637,8 @@ private fun ObdDiagnosticsCard() {
                 Spacer(Modifier.width(8.dp))
                 Text("OBD-II / ECU DIAGNOSTICS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text(if (connected) "CONNECTED" else "OFFLINE",
-                    color = if (connected) Gold else Muted, fontSize = 9.sp)
+                Text(if (connected) "LINK ACTIVE" else "OFFLINE",
+                    color = if (connected) Color(0xFF63C98B) else Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             Text(status, color = Gold, fontSize = 9.sp)
@@ -931,7 +946,7 @@ private fun ObdDiagnosticsCard() {
             Spacer(Modifier.height(7.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ObdValueTile("ENGINE RUNTIME", liveData.engineRuntimeSeconds?.let { formatClock(it.toLong()) } ?: "—", "", Modifier.weight(1f))
-                ObdValueTile("GPS SPEED", "GPS ONLY", "not ECU", Modifier.weight(1f))
+                ObdValueTile("SUPPORTED PIDS", client?.supportedPidCount?.toString() ?: "—", "PIDs", Modifier.weight(1f))
             }
             Spacer(Modifier.height(7.dp))
             Text("ELM327 Bluetooth Classic only. ECU support varies; CNG-specific values are not read by this generic PID screen.",
