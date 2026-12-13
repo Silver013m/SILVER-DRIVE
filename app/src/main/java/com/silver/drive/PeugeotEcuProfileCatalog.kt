@@ -6,6 +6,7 @@ package com.silver.drive
  * IMPORTANT:
  * - An ELM327 protocol result is NOT an ECU identity.
  * - These entries are identification candidates, not proof of fitment on every Peugeot.
+ * - The Crouse CCX listing is commercial fitment evidence, not a protocol specification.
  * - Until a family is verified against an ECU label/diagnostic trace, only generic
  *   standards-based OBD-II services may be used.
  * - No proprietary PID, actuator, coding, adaptation, or flashing command is defined here.
@@ -20,6 +21,7 @@ data class PeugeotEcuProfile(
     val displayName: String,
     val aliases: Set<String>,
     val vehicleNotes: String,
+    val connectorCount: Int? = null,
     val readiness: EcuProfileReadiness = EcuProfileReadiness.IDENTIFICATION_CANDIDATE,
     val genericObdAllowed: Boolean = true,
     val manufacturerSpecificDiagnosticsAllowed: Boolean = false
@@ -29,7 +31,7 @@ object PeugeotEcuProfileCatalog {
     val profiles: List<PeugeotEcuProfile> = listOf(
         PeugeotEcuProfile(
             id = "SIM2K_48VR",
-            displayName = "Siemens / Crouse SIM2K-48VR",
+            displayName = "Siemens SIM2K-48VR",
             aliases = setOf("SIM2K-48VR", "SIM2K 48VR", "SIM2K48VR"),
             vehicleNotes = "Candidate reported for Peugeot 405 / Pars bi-fuel applications; verify exact hardware and software numbers."
         ),
@@ -37,7 +39,14 @@ object PeugeotEcuProfileCatalog {
             id = "CCX_ECMB",
             displayName = "Crouse CCX ECMB",
             aliases = setOf("CCX ECMB", "CCX-ECMB", "CCXECMB"),
-            vehicleNotes = "Candidate reported for some factory bi-fuel Peugeot 405 vehicles; verify ECU label and production version."
+            vehicleNotes = "Separate identification candidate. Do not assume it is identical to the Crouse CCX listing; verify the complete ECU label."
+        ),
+        PeugeotEcuProfile(
+            id = "CROUSE_CCX_3PLUG",
+            displayName = "Crouse CCX / Siemens • 3 connectors",
+            aliases = setOf("CROUSE CCX", "CCX"),
+            vehicleNotes = "Commercial listing identifies a Crouse-branded Siemens CCX ECU for Peugeot 405 XU7 bi-fuel with 3 connectors. Confirm the physical label and part number before selecting.",
+            connectorCount = 3
         ),
         PeugeotEcuProfile(
             id = "SIM2K_IB",
