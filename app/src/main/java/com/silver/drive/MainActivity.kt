@@ -957,14 +957,26 @@ private fun ObdDiagnosticsCard() {
 
 @Composable
 private fun ObdValueTile(title: String, value: String, unit: String, modifier: Modifier = Modifier) {
-    Column(modifier.background(Color(0xFF0D1116), RoundedCornerShape(10.dp)).padding(10.dp)) {
-        Text(title, color = Muted, fontSize = 8.sp, letterSpacing = 0.6.sp)
-        Spacer(Modifier.height(5.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = Silver, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            if (unit.isNotBlank()) {
-                Spacer(Modifier.width(3.dp))
-                Text(unit, color = Gold, fontSize = 8.sp)
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp)) {
+            Text(title, color = Muted, fontSize = 8.sp, letterSpacing = 0.7.sp, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    value,
+                    color = if (value == "—") Muted else Silver,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                if (unit.isNotBlank()) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(unit, color = Gold, fontSize = 8.sp)
+                }
             }
         }
     }
