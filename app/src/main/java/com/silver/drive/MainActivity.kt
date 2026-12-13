@@ -846,11 +846,11 @@ private fun ObdDiagnosticsCard() {
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("SCAN ECU FAULTS + FREEZE FRAME") }
-                Text("STORED (03): ${troubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ")}",
+                Text("STORED (03): ${troubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ") { ObdDtcDescriptionCatalog.display(it) }}",
                     color = Gold, fontSize = 10.sp)
-                Text("PENDING (07): ${pendingTroubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ")}",
+                Text("PENDING (07): ${pendingTroubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ") { ObdDtcDescriptionCatalog.display(it) }}",
                     color = Silver, fontSize = 10.sp)
-                Text("PERMANENT (0A): ${permanentTroubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ")}",
+                Text("PERMANENT (0A): ${permanentTroubleCodes.ifEmpty { listOf("None reported / unsupported") }.joinToString(" • ") { ObdDtcDescriptionCatalog.display(it) }}",
                     color = Silver, fontSize = 10.sp)
                 if (freezeFrame.isNotEmpty()) {
                     Text("FREEZE FRAME (MODE 02)", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
