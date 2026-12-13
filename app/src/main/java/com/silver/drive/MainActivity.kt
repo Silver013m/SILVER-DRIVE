@@ -66,10 +66,10 @@ private val Muted = Color(0xFF87919C)
 
 private fun gpsStatusLabel(status: String): String = when {
     status == "GPS LIVE" -> "GPS LIVE"
-    status.contains("PERMISSION", ignoreCase = true) || status.contains("DENIED", ignoreCase = true) -> "GPS PERMISSION"
+    status.contains("PERMISSION", ignoreCase = true) || status.contains("DENIED", ignoreCase = true) || status.contains("PRECISE LOCATION", ignoreCase = true) -> "GPS PERMISSION"
     status.contains("TURN ON PHONE LOCATION", ignoreCase = true) || status.contains("PROVIDER DISABLED", ignoreCase = true) -> "GPS OFF"
     status.contains("MOCK", ignoreCase = true) -> "GPS INVALID"
-    status.contains("ACCURACY", ignoreCase = true) || status.contains("TOO OLD", ignoreCase = true) -> "GPS WEAK FIX"
+    status.contains("ACCURACY", ignoreCase = true) || status.contains("TOO OLD", ignoreCase = true) || status.contains("ACCURATE GPS", ignoreCase = true) -> "GPS WEAK FIX"
     status.contains("ERROR", ignoreCase = true) || status.contains("FAILED", ignoreCase = true) -> "GPS ERROR"
     status.contains("WAITING", ignoreCase = true) || status.contains("SEARCHING", ignoreCase = true) || status.contains("CHECKING", ignoreCase = true) || status.contains("CALCULATING", ignoreCase = true) -> "GPS SEARCHING"
     else -> "GPS STANDBY"
