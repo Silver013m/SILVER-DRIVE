@@ -173,26 +173,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
     private suspend fun readDtcMode(request: String, responseService: String): List<String> =
         withContext(Dispatchers.IO) {
             check(socket?.isConnected == true) { "OBD adapter is not connected" }
-            val response = command(request)
-            if (response.contains("NO DATA", true)) return@withContext emptyList()
-            val hex = response.replace(Regex("[^0-9A-Fa-f]"), "").uppercase()
-            val start = hex.indexOf(responseService)
-            if (start < 0) return@withContext emptyList()
-            val data = hex.substring(start + responseService.length)
-            val codes = mutableListOf<String>()
-            var index = 0
-            while (index + 4 <= data.length) {
-                val first = data.substring(index, index + 2).toIntOrNull(16) ?: break
-                val second = data.substring(index + 2, index + 4).toIntOrNull(16) ?: break
-                index += 4
-                if (first == 0 && second == 0) continue
-                val prefix = when ((first and 0xC0) shr 6) {
-                    0 -> 'P'; 1 -> 'C'; 2 -> 'B'; else -> 'U'
-                }
-                val digit = (first and 0x30) shr 4
-                codes.add("$prefix$digit${(first and 0x0F).toString(16).uppercase()}${(second shr 4).toString(16).uppercase()}${(second and 0x0F).toString(16).uppercase()}")
-            }
-            codes.distinct()
+            ObdDtcDecoder.decode(command(request), responseService)
         }
 
     /**
