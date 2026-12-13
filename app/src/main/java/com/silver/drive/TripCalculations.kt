@@ -7,13 +7,14 @@ internal fun calculateSpeedKmh(
     reportedSpeedMps: Float?, distanceMeters: Float?, elapsedSeconds: Float?
 ): Float? {
     if (reportedSpeedMps != null && reportedSpeedMps.isFinite() && reportedSpeedMps >= 0f) {
-        return (reportedSpeedMps * 3.6f).takeIf { it.isFinite() }
+        val reportedKmh = reportedSpeedMps * 3.6f
+        if (reportedKmh.isFinite() && reportedKmh <= 250f) return reportedKmh
     }
     if (distanceMeters == null || elapsedSeconds == null ||
         !distanceMeters.isFinite() || !elapsedSeconds.isFinite() ||
-        distanceMeters < 0f || elapsedSeconds <= 0f) return null
+        distanceMeters < 0f || elapsedSeconds !in 0.25f..10f) return null
     val speed = distanceMeters / elapsedSeconds * 3.6f
-    return speed.takeIf { it.isFinite() && it <= 250f }
+    return speed.takeIf { it.isFinite() && it in 0f..250f }
 }
 
 /** Pure calculations shared by the UI and unit tests. */
