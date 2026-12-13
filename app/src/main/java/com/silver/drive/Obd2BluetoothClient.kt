@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -34,6 +36,9 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
         val timingAdvanceDegrees: Float? = null,
         val engineRuntimeSeconds: Int? = null
     )
+
+    // Serialize complete OBD transactions so live polling cannot interleave with scans.
+    private val transactionMutex = Mutex()
 
     @Volatile private var socket: BluetoothSocket? = null
     private var input: InputStream? = null
@@ -135,7 +140,8 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
         return result
     }
 
-    suspend fun readLiveData(): LiveData = withContext(Dispatchers.IO) {
+    suspend fun readLiveData(): LiveData = transactionMutex.withLock {
+        withContext(Dispatchers.IO) {
         check(socket?.isConnected == true) { "OBD adapter is not connected" }
         val supported = supportedPids
         suspend fun bytes(pid: Int, count: Int = 1): IntArray? {
@@ -159,6 +165,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
             timingAdvanceDegrees = bytes(0x0E)?.firstOrNull()?.let { it / 2f - 64f },
             engineRuntimeSeconds = runtime?.let { it[0] * 256 + it[1] }
         )
+        }
     }
 
     /** Stored emission-related DTCs (Mode 03); read-only. */
@@ -171,16 +178,19 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
     suspend fun readPermanentTroubleCodes(): List<String> = readDtcMode("0A", "4A")
 
     private suspend fun readDtcMode(request: String, responseService: String): List<String> =
-        withContext(Dispatchers.IO) {
-            check(socket?.isConnected == true) { "OBD adapter is not connected" }
-            ObdDtcDecoder.decode(command(request), responseService)
+        transactionMutex.withLock {
+            withContext(Dispatchers.IO) {
+                check(socket?.isConnected == true) { "OBD adapter is not connected" }
+                ObdDtcDecoder.decode(command(request), responseService)
+            }
         }
 
     /**
      * Reads a limited generic Mode 02 freeze-frame snapshot.
      * Availability depends on the ECU and the captured frame; missing values are omitted.
      */
-    suspend fun readFreezeFrame(): Map<String, String> = withContext(Dispatchers.IO) {
+    suspend fun readFreezeFrame(): Map<String, String> = transactionMutex.withLock {
+        withContext(Dispatchers.IO) {
         check(socket?.isConnected == true) { "OBD adapter is not connected" }
         val fields = linkedMapOf<String, String>()
         val requests = listOf(
@@ -206,6 +216,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
             } catch (_: Exception) { /* unsupported freeze-frame PID */ }
         }
         fields
+        }
     }
 
     private suspend fun safePid(request: String, count: Int): IntArray? =
