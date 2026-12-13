@@ -301,14 +301,53 @@ fun SilverDriveApp() {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = if (isLandscape) 14.dp else 20.dp, vertical = if (isLandscape) 10.dp else 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("S I L V E R", color = Silver, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("D R I V E", color = Gold, fontSize = 11.sp, letterSpacing = 3.sp)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF10151B))
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).background(Color(0xFF202832), RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.DirectionsCar, null, tint = Gold, modifier = Modifier.size(25.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("S I L V E R", color = Silver, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                            Text("D R I V E  •  PEUGEOT 405", color = Gold, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).background(
+                                    if (gpsStatus == "GPS LIVE") Color(0xFF63C98B) else Gold,
+                                    RoundedCornerShape(50)
+                                ))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (gpsStatus == "GPS LIVE") "GPS LIVE" else "GPS READY",
+                                    color = if (gpsStatus == "GPS LIVE") Color(0xFF63C98B) else Muted,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text("ON-BOARD SYSTEM", color = Muted, fontSize = 7.sp, letterSpacing = 0.7.sp)
+                        }
                     }
-                    Icon(Icons.Default.DirectionsCar, null, tint = Gold, modifier = Modifier.size(28.dp))
                 }
-                Spacer(Modifier.height(if (isLandscape) 8.dp else 20.dp))
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("VEHICLE OVERVIEW", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("XU7 • BI-FUEL", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+                }
+                Spacer(Modifier.height(10.dp))
                 val tripKm = tripDistanceMeters / 1000f
                 val tripHours = tripElapsedSeconds / 3600f
                 val tripAverage = if (tripHours > 0f) tripKm / tripHours else 0f
