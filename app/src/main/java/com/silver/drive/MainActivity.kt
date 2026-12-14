@@ -660,8 +660,13 @@ private fun ObdDiagnosticsCard() {
                 if (selectedEcuProfile.readiness == EcuProfileReadiness.GENERIC_OBD_ONLY)
                     "Generic standard OBD-II only. ECU family not confirmed."
                 else
-                    "Manual profile selection only • vendor-specific commands remain disabled until verified.",
+                    "Identification candidate only • vendor-specific commands remain disabled.",
                 color = Muted,
+                fontSize = 8.sp
+            )
+            Text(
+                "The selected profile is a label reference. Connection and scans still use standard OBD-II; the adapter has not verified this ECU family.",
+                color = Gold,
                 fontSize = 8.sp
             )
             Text("BI-FUEL ECU LAYOUT", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
@@ -759,6 +764,18 @@ private fun ObdDiagnosticsCard() {
                 color = if (labelMatchesSelection) Gold else Muted,
                 fontSize = 8.sp
             )
+            if (labelMatch != null && !labelMatchesSelection) {
+                OutlinedButton(
+                    onClick = {
+                        selectedEcuId = labelMatch.id
+                        ecuPrefs.edit().putString("selected_ecu_profile", selectedEcuId).apply()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) {
+                    Text("USE LABEL MATCH: ${labelMatch.displayName}", color = Gold, fontSize = 9.sp)
+                }
+            }
             if (showEcuPicker) {
                 AlertDialog(
                     onDismissRequest = { showEcuPicker = false },
