@@ -64,6 +64,23 @@ private val Silver = Color(0xFFD8DEE5)
 private val Gold = Color(0xFFD6AE58)
 private val Muted = Color(0xFF87919C)
 
+private fun gpsStatusLabel(status: String): String = when {
+    status == "GPS LIVE" -> "GPS LIVE"
+    status.contains("PERMISSION", ignoreCase = true) || status.contains("DENIED", ignoreCase = true) || status.contains("PRECISE LOCATION", ignoreCase = true) -> "GPS PERMISSION"
+    status.contains("TURN ON PHONE LOCATION", ignoreCase = true) || status.contains("PROVIDER DISABLED", ignoreCase = true) -> "GPS OFF"
+    status.contains("MOCK", ignoreCase = true) -> "GPS INVALID"
+    status.contains("ACCURACY", ignoreCase = true) || status.contains("TOO OLD", ignoreCase = true) || status.contains("ACCURATE GPS", ignoreCase = true) -> "GPS WEAK FIX"
+    status.contains("ERROR", ignoreCase = true) || status.contains("FAILED", ignoreCase = true) -> "GPS ERROR"
+    status.contains("WAITING", ignoreCase = true) || status.contains("SEARCHING", ignoreCase = true) || status.contains("CHECKING", ignoreCase = true) || status.contains("CALCULATING", ignoreCase = true) -> "GPS SEARCHING"
+    else -> "GPS STANDBY"
+}
+
+private fun gpsStatusColor(status: String): Color = when (gpsStatusLabel(status)) {
+    "GPS LIVE" -> Color(0xFF63C98B)
+    "GPS SEARCHING", "GPS STANDBY" -> Gold
+    else -> Color(0xFFE07868)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -301,14 +318,51 @@ fun SilverDriveApp() {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = if (isLandscape) 14.dp else 20.dp, vertical = if (isLandscape) 10.dp else 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("S I L V E R", color = Silver, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("D R I V E", color = Gold, fontSize = 11.sp, letterSpacing = 3.sp)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF10151B))
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).background(Color(0xFF202832), RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.DirectionsCar, null, tint = Gold, modifier = Modifier.size(25.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("S I L V E R", color = Silver, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                            Text("D R I V E  •  PEUGEOT 405", color = Gold, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val indicatorColor = gpsStatusColor(gpsStatus)
+                                Box(Modifier.size(6.dp).background(indicatorColor, RoundedCornerShape(50)))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    gpsStatusLabel(gpsStatus),
+                                    color = indicatorColor,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text("ON-BOARD SYSTEM", color = Muted, fontSize = 7.sp, letterSpacing = 0.7.sp)
+                        }
                     }
-                    Icon(Icons.Default.DirectionsCar, null, tint = Gold, modifier = Modifier.size(28.dp))
                 }
-                Spacer(Modifier.height(if (isLandscape) 8.dp else 20.dp))
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("VEHICLE OVERVIEW", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("XU7 • BI-FUEL", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+                }
+                Spacer(Modifier.height(10.dp))
                 val tripKm = tripDistanceMeters / 1000f
                 val tripHours = tripElapsedSeconds / 3600f
                 val tripAverage = if (tripHours > 0f) tripKm / tripHours else 0f
@@ -583,8 +637,8 @@ private fun ObdDiagnosticsCard() {
                 Spacer(Modifier.width(8.dp))
                 Text("OBD-II / ECU DIAGNOSTICS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text(if (connected) "CONNECTED" else "OFFLINE",
-                    color = if (connected) Gold else Muted, fontSize = 9.sp)
+                Text(if (connected) "LINK ACTIVE" else "OFFLINE",
+                    color = if (connected) Color(0xFF63C98B) else Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             Text(status, color = Gold, fontSize = 9.sp)
@@ -892,7 +946,7 @@ private fun ObdDiagnosticsCard() {
             Spacer(Modifier.height(7.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ObdValueTile("ENGINE RUNTIME", liveData.engineRuntimeSeconds?.let { formatClock(it.toLong()) } ?: "—", "", Modifier.weight(1f))
-                ObdValueTile("GPS SPEED", "GPS ONLY", "not ECU", Modifier.weight(1f))
+                ObdValueTile("SUPPORTED PIDS", client?.supportedPidCount?.toString() ?: "—", "PIDs", Modifier.weight(1f))
             }
             Spacer(Modifier.height(7.dp))
             Text("ELM327 Bluetooth Classic only. ECU support varies; CNG-specific values are not read by this generic PID screen.",
@@ -903,14 +957,26 @@ private fun ObdDiagnosticsCard() {
 
 @Composable
 private fun ObdValueTile(title: String, value: String, unit: String, modifier: Modifier = Modifier) {
-    Column(modifier.background(Color(0xFF0D1116), RoundedCornerShape(10.dp)).padding(10.dp)) {
-        Text(title, color = Muted, fontSize = 8.sp, letterSpacing = 0.6.sp)
-        Spacer(Modifier.height(5.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = Silver, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            if (unit.isNotBlank()) {
-                Spacer(Modifier.width(3.dp))
-                Text(unit, color = Gold, fontSize = 8.sp)
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101820))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp)) {
+            Text(title, color = Muted, fontSize = 8.sp, letterSpacing = 0.7.sp, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    value,
+                    color = if (value == "—") Muted else Silver,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                if (unit.isNotBlank()) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(unit, color = Gold, fontSize = 8.sp)
+                }
             }
         }
     }
