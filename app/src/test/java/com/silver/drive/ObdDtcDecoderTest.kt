@@ -25,7 +25,7 @@ class ObdDtcDecoderTest {
     @Test fun ignoresAdapterPromptTextBeforeHexResponse() {
         assertEquals(
             listOf("P0133"),
-            ObdDtcDecoder.decode("SEARCHING...\\r\\n43 01 33 00 00 >", "43")
+            ObdDtcDecoder.decode("SEARCHING...\r\n43 01 33 00 00 >", "43")
         )
     }
 
