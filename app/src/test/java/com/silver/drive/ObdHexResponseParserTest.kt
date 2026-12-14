@@ -22,7 +22,7 @@ class ObdHexResponseParserTest {
     @Test fun ignoresAdapterWordsInsteadOfExtractingHexCharacters() {
         assertArrayEquals(
             intArrayOf(0x43, 0x01, 0x33),
-            ObdHexResponseParser.parse("SEARCHING...\\r\\n430133 OK >")
+            ObdHexResponseParser.parse("SEARCHING...\r\n430133 OK >")
         )
     }
 
