@@ -22,6 +22,25 @@ class ObdDtcDecoderTest {
         )
     }
 
+    @Test fun ignoresAdapterPromptTextBeforeHexResponse() {
+        assertEquals(
+            listOf("P0133"),
+            ObdDtcDecoder.decode("SEARCHING...\\r\\n43 01 33 00 00 >", "43")
+        )
+    }
+
+    @Test fun ignoresNonByteTokensAndDoesNotExtractHexFromWords() {
+        assertEquals(
+            listOf("P0133"),
+            ObdDtcDecoder.decode("SEARCHING... 43 01 33 00 00 OK >", "43")
+        )
+    }
+
+    @Test fun rejectsInvalidResponseServiceMarker() {
+        assertEquals(emptyList<String>(), ObdDtcDecoder.decode("43 01 33", "430"))
+        assertEquals(emptyList<String>(), ObdDtcDecoder.decode("43 01 33", ""))
+    }
+
     @Test fun returnsEmptyWhenServiceIsUnavailable() {
         assertEquals(emptyList<String>(), ObdDtcDecoder.decode("NO DATA", "43"))
         assertEquals(emptyList<String>(), ObdDtcDecoder.decode("7F 03 11", "43"))
