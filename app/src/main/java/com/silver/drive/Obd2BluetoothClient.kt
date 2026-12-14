@@ -87,7 +87,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
                     command("ATSP$candidate")
                     delay(250)
                     val probe = command("0100")
-                    val pids = responseBytes(probe, "4100", 8)
+                    val pids = responseBytes(probe, "4100", 4)
                     if (pids != null) {
                         supportedPids = decodeSupportedPids(pids)
                         detectedProtocolCode = command("ATDPN").trim().removePrefix("A")
@@ -135,7 +135,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
             if ((bytes[3] and 0x01) == 0) return result
             base += 0x20
             val pid = base.toString(16).uppercase().padStart(2, '0')
-            bytes = responseBytes(command("01$pid"), "41$pid", 8) ?: return result
+            bytes = responseBytes(command("01$pid"), "41$pid", 4) ?: return result
         }
         return result
     }
@@ -205,7 +205,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
             try {
                 val pidHex = pid.toString(16).uppercase().padStart(2, '0')
                 val response = command("02$pidHex" + "00")
-                val values = responseBytes(response, "42$pidHex", byteCount * 2) ?: continue
+                val values = responseBytes(response, "42$pidHex", byteCount) ?: continue
                 val value = when (pid) {
                     0x04 -> "${(values[0] * 100f / 255f).toInt()}%"
                     0x05, 0x0F -> "${values[0] - 40} °C"
@@ -228,16 +228,21 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
         return responseBytes(response, "41$pidHex", count * 2)
     }
 
-    private fun responseBytes(response: String, marker: String, hexChars: Int): IntArray? {
-        if (listOf("NO DATA", "UNABLE", "STOPPED", "ERROR", "?").any { response.contains(it, true) }) return null
-        val hex = response.replace(Regex("[^0-9A-Fa-f]"), "").uppercase()
-        val start = hex.indexOf(marker)
+    private fun responseBytes(response: String, marker: String, byteCount: Int): IntArray? {
+        if (listOf("NO DATA", "UNABLE", "STOPPED", "ERROR", "?").any { response.contains(it, true) }) {
+            return null
+        }
+        if (marker.length < 2 || marker.length % 2 != 0 ||
+            !marker.matches(Regex("(?i)[0-9a-f]+")) || byteCount <= 0
+        ) return null
+
+        val markerBytes = marker.chunked(2).map { it.toIntOrNull(16) ?: return null }.toIntArray()
+        val responseBytes = ObdHexResponseParser.parse(response)
+        val start = ObdHexResponseParser.findSequence(responseBytes, markerBytes)
         if (start < 0) return null
-        val dataStart = start + marker.length
-        if (hex.length < dataStart + hexChars) return null
-        return (0 until hexChars step 2).map {
-            hex.substring(dataStart + it, dataStart + it + 2).toIntOrNull(16) ?: return null
-        }.toIntArray()
+        val dataStart = start + markerBytes.size
+        if (responseBytes.size < dataStart + byteCount) return null
+        return responseBytes.copyOfRange(dataStart, dataStart + byteCount)
     }
 
     private suspend fun command(value: String): String {
