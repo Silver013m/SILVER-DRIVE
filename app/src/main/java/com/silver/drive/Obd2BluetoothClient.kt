@@ -225,7 +225,7 @@ class Obd2BluetoothClient(private val adapter: BluetoothAdapter) {
     private suspend fun pid(request: String, count: Int): IntArray? {
         val pidHex = request.takeLast(2).uppercase()
         val response = command(request)
-        return responseBytes(response, "41$pidHex", count * 2)
+        return responseBytes(response, "41$pidHex", count)
     }
 
     private fun responseBytes(response: String, marker: String, byteCount: Int): IntArray? {
