@@ -7,28 +7,15 @@ package com.silver.drive
  */
 internal object ObdDtcDecoder {
     fun decode(response: String, responseService: String): List<String> {
-        if (response.contains("NO DATA", true) ||
-            response.contains("UNABLE", true) ||
-            response.contains("STOPPED", true) ||
-            response.contains("ERROR", true)
-        ) return emptyList()
+        if (listOf("NO DATA", "UNABLE", "STOPPED", "ERROR").any { response.contains(it, true) }) {
+            return emptyList()
+        }
 
-        val marker = responseService
-            .replace(Regex("[^0-9A-Fa-f]"), "")
-            .uppercase()
-            .takeIf { it.length == 2 } ?: return emptyList()
-
-        // Parse complete whitespace-delimited byte tokens only. Removing every
-        // non-hex character from the whole response can turn words such as
-        // adapter prompts into fake hexadecimal bytes.
-        val bytes = response.split(Regex("\\s+"))
-            .mapNotNull { token ->
-                token.trim().trimEnd('>')
-                    .takeIf { it.matches(Regex("(?i)[0-9a-f]{2}")) }
-                    ?.toIntOrNull(16)
-            }
-
-        val start = bytes.indexOf(marker.toInt(16))
+        // A service marker is exactly one hexadecimal byte; do not sanitize malformed input.
+        if (!responseService.matches(Regex("(?i)[0-9a-f]{2}"))) return emptyList()
+        val marker = responseService.toIntOrNull(16) ?: return emptyList()
+        val bytes = ObdHexResponseParser.parse(response)
+        val start = bytes.indexOf(marker)
         if (start < 0) return emptyList()
 
         val payload = bytes.drop(start + 1)
