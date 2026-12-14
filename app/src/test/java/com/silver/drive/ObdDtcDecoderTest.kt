@@ -13,7 +13,7 @@ class ObdDtcDecoderTest {
     }
 
     @Test fun decodesCompactResponseAfterAdapterPrompt() {
-        assertEquals(listOf("P0133"), ObdDtcDecoder.decode("SEARCHING...\\r\\n4301330000>", "43"))
+        assertEquals(listOf("P0133"), ObdDtcDecoder.decode("SEARCHING...\r\n4301330000>", "43"))
     }
 
     @Test fun decodesChassisBodyAndNetworkCodes() {
