@@ -16,19 +16,28 @@ internal object ObdDtcDecoder {
         val marker = responseService
             .replace(Regex("[^0-9A-Fa-f]"), "")
             .uppercase()
-        if (marker.isBlank()) return emptyList()
+            .takeIf { it.length == 2 } ?: return emptyList()
 
-        val hex = response.replace(Regex("[^0-9A-Fa-f]"), "").uppercase()
-        val start = hex.indexOf(marker)
+        // Parse complete whitespace-delimited byte tokens only. Removing every
+        // non-hex character from the whole response can turn words such as
+        // adapter prompts into fake hexadecimal bytes.
+        val bytes = response.split(Regex("\\s+"))
+            .mapNotNull { token ->
+                token.trim().trimEnd('>')
+                    .takeIf { it.matches(Regex("(?i)[0-9a-f]{2}")) }
+                    ?.toIntOrNull(16)
+            }
+
+        val start = bytes.indexOf(marker.toInt(16))
         if (start < 0) return emptyList()
 
-        val payload = hex.substring(start + marker.length)
+        val payload = bytes.drop(start + 1)
         val codes = mutableListOf<String>()
         var index = 0
-        while (index + 4 <= payload.length) {
-            val first = payload.substring(index, index + 2).toIntOrNull(16) ?: break
-            val second = payload.substring(index + 2, index + 4).toIntOrNull(16) ?: break
-            index += 4
+        while (index + 1 < payload.size) {
+            val first = payload[index]
+            val second = payload[index + 1]
+            index += 2
             if (first == 0 && second == 0) continue
 
             val prefix = when ((first and 0xC0) shr 6) {
