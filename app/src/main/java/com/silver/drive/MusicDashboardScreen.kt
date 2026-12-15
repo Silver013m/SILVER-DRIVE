@@ -117,8 +117,17 @@ fun MusicDashboardScreen() {
                 it.start()
                 playing = true
             }
+            player.setOnErrorListener { _, _, _ ->
+                loading = false
+                playing = false
+                message = "پخش این فایل با خطا روبه‌رو شد."
+                true
+            }
             player.setOnCompletionListener {
-                if (repeat) playTrack(selected) else if (selected < tracks.lastIndex) playTrack(selected + 1) else playing = false
+                if (repeat) playTrack(selected)
+                else if (shuffle && tracks.size > 1) playTrack(tracks.indices.filter { it != selected }.random())
+                else if (selected < tracks.lastIndex) playTrack(selected + 1)
+                else { playing = false; currentPosition = duration }
             }
             player.prepareAsync()
         } catch (_: Exception) {
@@ -165,7 +174,7 @@ fun MusicDashboardScreen() {
                     .padding(horizontal = 17.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("♌", color = DriveSilver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                Text("405", color = DriveSilver, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("SILVER DRIVE", color = DriveSilver, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
@@ -240,7 +249,7 @@ fun MusicDashboardScreen() {
                             .background(Brush.linearGradient(listOf(Color(0xFF3A1119), Color(0xFF202833), Color(0xFF090B10)))),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("♌", color = DriveSilver, fontSize = 45.sp)
+                        Text("405", color = DriveSilver, fontSize = 42.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     }
                     Spacer(Modifier.height(7.dp))
                     Text(activeTrack?.title ?: "SILVER DRIVE", color = DriveSilver, fontSize = 18.sp,
