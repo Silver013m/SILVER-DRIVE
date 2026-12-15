@@ -8,6 +8,14 @@ class ObdDtcDecoderTest {
         assertEquals(listOf("P0133"), ObdDtcDecoder.decode("43 01 33 00 00 >", "43"))
     }
 
+    @Test fun decodesCompactAts0Response() {
+        assertEquals(listOf("P0133"), ObdDtcDecoder.decode("4301330000>", "43"))
+    }
+
+    @Test fun decodesCompactResponseAfterAdapterPrompt() {
+        assertEquals(listOf("P0133"), ObdDtcDecoder.decode("SEARCHING...\r\n4301330000>", "43"))
+    }
+
     @Test fun decodesChassisBodyAndNetworkCodes() {
         assertEquals(
             listOf("C1234", "B0001", "U3000"),
@@ -38,6 +46,7 @@ class ObdDtcDecoderTest {
 
     @Test fun rejectsInvalidResponseServiceMarker() {
         assertEquals(emptyList<String>(), ObdDtcDecoder.decode("43 01 33", "430"))
+        assertEquals(emptyList<String>(), ObdDtcDecoder.decode("43 01 33", "4X3"))
         assertEquals(emptyList<String>(), ObdDtcDecoder.decode("43 01 33", ""))
     }
 
