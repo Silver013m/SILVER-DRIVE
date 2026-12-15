@@ -294,26 +294,7 @@ fun SilverDriveApp() {
     )) {
         Surface(Modifier.fillMaxSize(), color = Night) {
             if (isLandscape) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    SpeedGauge(
-                        speedKmh = liveSpeed,
-                        status = gpsStatus,
-                        onEnableGps = {
-                            if (locationPermission) gpsRetryToken++ else permissionLauncher.launch(
-                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                            )
-                        },
-                        showStatus = false,
-                        showRetry = false,
-                        showPowerMetrics = true,
-                        estimatedHorsepower = estimatedHorsepower,
-                        accelerationMps2 = liveAcceleration,
-                        averageSpeedKmh = if (tripElapsedSeconds > 0L) {
-                            (tripDistanceMeters / 1000f) / (tripElapsedSeconds / 3600f)
-                        } else null,
-                        gaugeHeight = 230.dp
-                    )
-                }
+                MusicDashboardScreen()
             } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = if (isLandscape) 14.dp else 20.dp, vertical = if (isLandscape) 10.dp else 18.dp),
