@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.content.res.Configuration
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.pm.ActivityInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -84,6 +85,7 @@ private fun gpsStatusColor(status: String): Color = when (gpsStatusLabel(status)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         setContent { SilverDriveApp() }
     }
 }
@@ -95,11 +97,8 @@ fun SilverDriveApp() {
     val prefs = remember { context.getSharedPreferences("silver_drive", Context.MODE_PRIVATE) }
     var distanceText by remember { mutableStateOf(prefs.getString("route_distance", "") ?: "") }
     var speedText by remember { mutableStateOf(prefs.getString("route_speed", "") ?: "") }
-    var locationPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        )
-    }
+    // SILVER DRIVE is a music-first landscape dashboard; GPS is not requested or started.
+    var locationPermission by remember { mutableStateOf(false) }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
     var liveAcceleration by remember { mutableStateOf<Float?>(null) }
     var estimatedHorsepower by remember { mutableStateOf<Float?>(null) }
@@ -181,20 +180,6 @@ fun SilverDriveApp() {
                 previousSpeedLocation.value = null
                 gpsStatus = "GPS FIX TOO OLD OR LOW ACCURACY"
             }
-        }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        locationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        gpsStatus = if (locationPermission) "CHECKING LOCATION SERVICES" else if (grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) "PRECISE LOCATION REQUIRED - SELECT ACCURATE" else "LOCATION PERMISSION DENIED"
-    }
-    LaunchedEffect(Unit) {
-        if (!locationPermission) {
-            permissionLauncher.launch(arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ))
         }
     }
     val locationCallback = remember {
