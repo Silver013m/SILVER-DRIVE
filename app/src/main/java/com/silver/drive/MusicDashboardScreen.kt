@@ -164,9 +164,10 @@ fun MusicDashboardScreen() {
         onBackground = DriveSilver, onSurface = DriveSilver
     )) {
         Column(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF171C23), DriveBlack, Color(0xFF090B0F)))
-            ).padding(horizontal = 12.dp, vertical = 9.dp)
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .background(Brush.verticalGradient(listOf(Color(0xFF171C23), DriveBlack, Color(0xFF090B0F))))
+                .padding(horizontal = 12.dp, vertical = 7.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().height(54.dp)
@@ -180,8 +181,6 @@ fun MusicDashboardScreen() {
                     Text("SILVER DRIVE", color = DriveSilver, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     Text("PEUGEOT 405 EDITION", color = DriveRed, fontSize = 9.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
                 }
-                Text("405", color = DriveSilver, fontSize = 25.sp, fontWeight = FontWeight.Light)
-                Spacer(Modifier.width(22.dp))
                 Text("LOCAL AUDIO", color = DriveMuted, fontSize = 10.sp, letterSpacing = 1.5.sp)
             }
             Spacer(Modifier.height(9.dp))
@@ -243,20 +242,20 @@ fun MusicDashboardScreen() {
                         Spacer(Modifier.weight(1f))
                         Text("405 AUDIO SYSTEM", color = DriveRed, fontSize = 9.sp, letterSpacing = 1.sp)
                     }
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(6.dp))
                     Box(
-                        Modifier.size(106.dp).clip(RoundedCornerShape(15.dp))
+                        Modifier.size(88.dp).clip(RoundedCornerShape(15.dp))
                             .background(Brush.linearGradient(listOf(Color(0xFF3A1119), Color(0xFF202833), Color(0xFF090B10)))),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("405", color = DriveSilver, fontSize = 42.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                        Text("405", color = DriveSilver, fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                     }
-                    Spacer(Modifier.height(7.dp))
-                    Text(activeTrack?.title ?: "SILVER DRIVE", color = DriveSilver, fontSize = 18.sp,
+                    Spacer(Modifier.height(5.dp))
+                    Text(activeTrack?.title ?: "SILVER DRIVE", color = DriveSilver, fontSize = 16.sp,
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(activeTrack?.artist ?: "PEUGEOT 405 EDITION", color = DriveMuted, fontSize = 11.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(7.dp))
+                    Spacer(Modifier.height(4.dp))
                     Slider(
                         value = if (duration > 0) currentPosition.toFloat().coerceIn(0f, duration.toFloat()) else 0f,
                         onValueChange = { currentPosition = it.toInt() },
@@ -271,28 +270,28 @@ fun MusicDashboardScreen() {
                     }
                     Spacer(Modifier.height(5.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        DriveControl(Icons.Default.Shuffle, shuffle, 42.dp) { shuffle = !shuffle }
-                        DriveControl(Icons.Default.SkipPrevious, false, 51.dp) {
+                        DriveControl(Icons.Default.Shuffle, shuffle, 36.dp) { shuffle = !shuffle }
+                        DriveControl(Icons.Default.SkipPrevious, false, 44.dp) {
                             if (tracks.isNotEmpty()) playTrack((selected - 1).coerceAtLeast(0))
                         }
-                        DriveControl(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, true, 68.dp) {
+                        DriveControl(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, true, 56.dp) {
                             if (loading) return@DriveControl
                             if (playing) { player.pause(); playing = false }
                             else if (activeTrack != null && duration > 0) { player.start(); playing = true }
                             else if (tracks.isNotEmpty()) playTrack(selected)
                         }
-                        DriveControl(Icons.Default.SkipNext, false, 51.dp) {
+                        DriveControl(Icons.Default.SkipNext, false, 44.dp) {
                             if (tracks.isNotEmpty()) {
                                 val next = if (shuffle && tracks.size > 1) (tracks.indices.filter { it != selected }.random()) else (selected + 1).coerceAtMost(tracks.lastIndex)
                                 playTrack(next)
                             }
                         }
-                        DriveControl(Icons.Default.Repeat, repeat, 42.dp) { repeat = !repeat }
+                        DriveControl(Icons.Default.Repeat, repeat, 36.dp) { repeat = !repeat }
                     }
-                    Spacer(Modifier.weight(1f))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.VolumeUp, null, tint = DriveSilver, modifier = Modifier.size(20.dp))
-                        Slider(value = volume, onValueChange = { volume = it }, modifier = Modifier.weight(1f).height(28.dp),
+                        Slider(value = volume, onValueChange = { volume = it }, modifier = Modifier.weight(1f).height(34.dp),
                             colors = SliderDefaults.colors(thumbColor = DriveSilver, activeTrackColor = DriveRed, inactiveTrackColor = Color(0xFF414850)))
                         Text("${(volume * 100).toInt()}%", color = DriveSilver, fontSize = 10.sp)
                     }
