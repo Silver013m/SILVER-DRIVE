@@ -99,20 +99,20 @@ fun SilverDriveApp() {
     var speedText by remember { mutableStateOf(prefs.getString("route_speed", "") ?: "") }
     // SILVER DRIVE is a music-first landscape dashboard; GPS is not requested or started.
     var locationPermission by remember { mutableStateOf(false) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        locationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        gpsStatus = if (locationPermission) "SEARCHING FOR GPS SIGNAL" else "PRECISE LOCATION PERMISSION REQUIRED"
-        if (locationPermission) gpsRetryToken++
-    }
     var liveSpeed by remember { mutableStateOf<Float?>(null) }
     var liveAcceleration by remember { mutableStateOf<Float?>(null) }
     var estimatedHorsepower by remember { mutableStateOf<Float?>(null) }
     var gpsRetryToken by remember { mutableIntStateOf(0) }
     val previousSpeedLocation = remember { mutableStateOf<Location?>(null) }
     var gpsStatus by remember { mutableStateOf(if (locationPermission) "CHECKING LOCATION SERVICES" else "PRECISE LOCATION PERMISSION REQUIRED") }
-    var tripActive by remember { mutableStateOf(prefs.getBoolean("trip_active", false)) }
+        val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        locationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        gpsStatus = if (locationPermission) "SEARCHING FOR GPS SIGNAL" else "PRECISE LOCATION PERMISSION REQUIRED"
+        if (locationPermission) gpsRetryToken++
+    }
+var tripActive by remember { mutableStateOf(prefs.getBoolean("trip_active", false)) }
     var tripDistanceMeters by remember { mutableStateOf(prefs.getFloat("trip_distance_m", 0f)) }
     var tripStartWallTime by remember { mutableStateOf(prefs.getLong("trip_start_wall", 0L)) }
     var tripElapsedSeconds by remember { mutableStateOf(0L) }
